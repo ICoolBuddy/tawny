@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -67,7 +67,7 @@ jobs:
 
   core:
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v6
       - name: Test TawnyKit
@@ -85,7 +85,14 @@ jobs:
   # The Watch app on made-up content: walks through it, checks what it does and takes pictures.
   watch:
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: look, tests: "testTimelineAndPictures testNothingIsShownWithTheWristDown testSignedOut" }
+          - { part: play, tests: "testVideo testPostAndDownload" }
+          - { part: menu, tests: "testOtherScreens" }
     steps:
       - uses: actions/checkout@v6
       - name: Prepare
@@ -111,8 +118,9 @@ jobs:
           cp Clips/*.mp4 Clips/*.webm "$(find build/dd/Build/Products -maxdepth 2 -name TawnyWatch.app | head -1)"/
       - name: Test
         run: |
+          ONLY=(); for t in ${{ matrix.tests }}; do ONLY+=("-only-testing:TawnyWatchUITests/WatchTests/$t"); done
           set +e
-          xcodebuild test-without-building -project Tawny.xcodeproj -scheme TawnyWatchUI -destination "id=$DEV" -derivedDataPath build/dd \
+          xcodebuild test-without-building "${ONLY[@]}" -project Tawny.xcodeproj -scheme TawnyWatchUI -destination "id=$DEV" -derivedDataPath build/dd \
             -resultBundlePath out/ui.xcresult -parallel-testing-enabled NO > out/test.log 2>&1
           STATUS=$?
           grep -E "error: |Test Case .*(passed|failed)|\*\* TEST" out/test.log | sort -u | head -60
@@ -122,7 +130,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: watch-ui
+          name: watch-ui-${{ matrix.part }}
           path: out
 
   phone:
