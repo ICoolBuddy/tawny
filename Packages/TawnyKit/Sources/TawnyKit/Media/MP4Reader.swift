@@ -6,8 +6,8 @@ struct MP4Reader {
 
     private struct Found { let type: String; let body: Range<Int>; let start: Int }
 
-    init(_ url: URL) throws {
-        let file = try Bytes(contentsOf: url)
+    init(_ url: URL, bytes: Bytes? = nil) throws {
+        let file = try bytes ?? Bytes(contentsOf: url)
 
         func boxes(_ range: Range<Int>) throws -> [Found] {
             var at = range.lowerBound, result: [Found] = []
@@ -55,7 +55,7 @@ struct MP4Reader {
 
             let fixed = try file.int(stsz.lowerBound + 4, 4)
             let sizes = try rows(stsz, head: 8, width: fixed == 0 ? 4 : 0)
-            guard sizes.count > 0, sizes.count < 20_000_000 else { throw MediaError.unreadable("no picture") }
+            guard sizes.count > 0, sizes.count < 5_000_000 else { throw MediaError.unreadable("no picture") }
             var samples: [MediaTrack.Sample] = try (0..<sizes.count).map {
                 .init(offset: 0, size: fixed == 0 ? try file.int(sizes.start + 4 * $0, 4) : fixed, duration: 0)
             }
@@ -93,7 +93,9 @@ struct MP4Reader {
                 guard first >= 1, next >= first, next <= chunks.count + 1 else { throw MediaError.unreadable("bad index") }
                 for chunk in first..<next {
                     var offset = try file.int(chunks.start + width * (chunk - 1), width)
-                    for _ in 0..<each where sample < samples.count {
+                    guard offset <= file.count else { throw MediaError.unreadable("file is not complete") }
+                    // A damaged number here can be in the billions.
+                    for _ in 0..<min(each, samples.count - sample) {
                         samples[sample].offset = offset
                         offset += samples[sample].size
                         guard offset <= file.count else { throw MediaError.unreadable("file is not complete") }

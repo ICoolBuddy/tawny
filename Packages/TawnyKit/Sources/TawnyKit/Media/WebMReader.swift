@@ -33,9 +33,9 @@ struct WebMReader {
     private var entries: [Entry] = []
     private var blocks: [Int: [Block]] = [:]
 
-    init(_ url: URL, soundOnly: Bool = false) throws {
+    init(_ url: URL, soundOnly: Bool = false, bytes: Bytes? = nil) throws {
         self.url = url
-        file = try Bytes(contentsOf: url)
+        file = try bytes ?? Bytes(contentsOf: url)
         guard file.count > 4, try file.int(0, 4) == 0x1A45DFA3 else { throw MediaError.unreadable("not a WebM file") }
         for element in try elements(0..<file.count) where element.id == ID.segment { try readSegment(element.range) }
         // One picture and one sound track; more do not occur in practice.
@@ -105,7 +105,10 @@ struct WebMReader {
         }
         for info in infos {
             for (id, range) in try elements(info) {
-                if id == 0x2AD7B1 { scale = max(1, try number(range)) }
+                if id == 0x2AD7B1 {
+                    scale = try number(range)
+                    guard (1...1_000_000_000).contains(scale) else { throw MediaError.unsupported("time scale") }
+                }
                 if id == 0x4489 {
                     let raw = try file.uint(range.lowerBound, range.count)
                     duration = range.count == 4 ? Double(Float(bitPattern: UInt32(raw))) : Double(bitPattern: raw)
@@ -160,7 +163,10 @@ struct WebMReader {
         var found: [(Int, Block)] = []
         for (id, range) in try elements(range) {
             switch id {
-            case 0xE7: time = try number(range)
+            case 0xE7:
+                time = try number(range)
+                // Eleven days: anything later is damage, and would not fit the sums below.
+                guard Double(time) * Double(scale) < 1e15 else { throw MediaError.unreadable("bad time") }
             case 0xA3: found += try readBlock(range, clusterTime: time, isKey: nil)
             case 0xA0:
                 var block: Range<Int>?, refers = false
@@ -201,7 +207,8 @@ struct WebMReader {
                 for _ in 2..<max(frames, 2) {
                     let raw = try size(at)
                     at += raw.length
-                    sizes.append(sizes.last! + (raw.value ?? 0) - ((1 << (7 * raw.length - 1)) - 1))
+                    guard let value = raw.value, value <= 2 * file.count else { throw MediaError.unreadable("bad block") }
+                    sizes.append(sizes.last! + value - ((1 << (7 * raw.length - 1)) - 1))
                 }
             case 2: sizes = Array(repeating: (range.upperBound - at) / frames, count: frames - 1)
             default: break
@@ -224,6 +231,7 @@ struct WebMReader {
         guard let blocks = blocks[entry.number], let first = blocks.first, entry.width > 0, entry.height > 0 else {
             throw MediaError.unreadable("no picture")
         }
+        guard max(entry.width, entry.height, entry.shownWidth, entry.shownHeight) <= 65_535 else { throw MediaError.unsupported("size") }
         // Units of the file are kept: nothing is rounded.
         let timescale = 1_000_000_000 / scale
         guard timescale > 0, timescale <= Int(Int32.max) else { throw MediaError.unsupported("time scale") }

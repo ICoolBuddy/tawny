@@ -59,21 +59,51 @@ final class RepackTests: XCTestCase {
             try whole.prefix(length).write(to: file)
             XCTAssertThrowsError(try WebMReader(file), "\(length) bytes")
         }
-        // Changed bytes in the first part, where the structure is: any answer is fine, a crash is not.
-        var random = SystemRandomNumberGenerator()
-        for _ in 0..<100 {
-            var bad = whole.prefix(60_000)
-            for _ in 0..<4 { bad[Int.random(in: 0..<400, using: &random)] = UInt8.random(in: 0...255, using: &random) }
-            try bad.write(to: file)
-            _ = try? WebMReader(file)
+    }
+
+    /// Changed bytes where the structure is: any answer is fine, but no crash, and it has to come soon. The same changes every time.
+    func testChangedBytesNeverCrashOrHang() throws {
+        var state: UInt64 = 0x9E3779B97F4A7C15
+        func random(_ limit: Int) -> Int {
+            state ^= state << 13; state ^= state >> 7; state ^= state << 17
+            return Int(state % UInt64(limit))
         }
+        func find(_ mark: [UInt8], in data: Data) -> [Int] {
+            var found: [Int] = [], from = data.startIndex
+            while let range = data.range(of: Data(mark), in: from..<data.endIndex) { found.append(range.lowerBound); from = range.upperBound }
+            return found
+        }
+        let url = clips.appendingPathComponent("x"), start = Date()
+        let webm = try Data(contentsOf: clips.appendingPathComponent("vp9-1080p30-opus-webm.webm"))
+        let clusters = find([0x1F, 0x43, 0xB6, 0x75], in: webm)
+        XCTAssertFalse(clusters.isEmpty)
+        var good = 0
+        for _ in 0..<600 {
+            var bad = webm
+            for _ in 0..<(1 + random(3)) {
+                let at = random(2) == 0 ? random(400) : clusters[random(clusters.count)] + random(40)
+                bad[at] = random(3) == 0 ? 0xFF : UInt8(random(256))
+            }
+            if let reader = try? WebMReader(url, bytes: Bytes(bad)), reader.video != nil, reader.audio != nil { good += 1 }
+        }
+        XCTAssertGreaterThan(good, 30, "hardly any got past the first check, so nothing was tested")
+        XCTAssertLessThan(good, 600)
+
         let mp4 = try Data(contentsOf: clips.appendingPathComponent("h264-1080p30-aac.mp4"))
-        for _ in 0..<100 {
+        let tables = ["stsc", "stsz", "stts", "ctts", "stss", "stco", "elst", "mdhd", "tkhd", "stsd"].flatMap { find(Array($0.utf8), in: mp4) }
+        good = 0
+        for _ in 0..<600 {
             var bad = mp4
-            for _ in 0..<4 { bad[Int.random(in: 0..<4000, using: &random)] = UInt8.random(in: 0...255, using: &random) }
-            try bad.write(to: file)
-            _ = try? MP4Reader(file)
+            for _ in 0..<(1 + random(3)) { bad[tables[random(tables.count)] + 4 + random(28)] = random(3) == 0 ? 0xFF : UInt8(random(256)) }
+            if (try? MP4Reader(url, bytes: Bytes(bad))) != nil { good += 1 }
         }
+        XCTAssertGreaterThan(good, 30)
+        XCTAssertLessThan(good, 600)
+        // The one that hung: a chunk said to hold four billion frames.
+        var bad = mp4
+        for at in find(Array("stsc".utf8), in: mp4) { bad.replaceSubrange((at + 16)..<(at + 20), with: [0xFF, 0xFF, 0xFF, 0xFF]) }
+        _ = try? MP4Reader(url, bytes: Bytes(bad))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 60)
     }
 
     /// Pairs of <name>.webm and <name>.mp4 in TAWNY_REAL.
