@@ -12,7 +12,7 @@ struct MenuView: View {
             item("Popular", "flame", .popular)
             item("Saved searches", "bookmark", .saved)
             item("Followed tags", "bell", .following)
-            item("Upvoted", "arrow.up", .feed(.upvoted, "Upvoted"))
+            item("Upvoted", "hand.thumbsup", .feed(.upvoted, "Upvoted"))
             item("Settings", "gearshape", .settings)
         }
         .accessibilityIdentifier("menu")

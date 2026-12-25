@@ -116,6 +116,13 @@ jobs:
           [ $STATUS -eq 0 ] || exit $STATUS
           wait
           cp Clips/*.mp4 Clips/*.webm "$(find build/dd/Build/Products -maxdepth 2 -name TawnyWatch.app | head -1)"/
+      # The first start on a new simulator takes minutes, longer than a test waits.
+      - name: First start
+        timeout-minutes: 6
+        run: |
+          xcrun simctl install "$DEV" "$(find build/dd/Build/Products -maxdepth 2 -name TawnyWatch.app | head -1)"
+          time xcrun simctl launch "$DEV" app.tawny.viewer.watchkitapp -TawnyDemo YES
+          sleep 5; xcrun simctl terminate "$DEV" app.tawny.viewer.watchkitapp || true
       - name: Test
         run: |
           ONLY=(); for t in ${{ matrix.tests }}; do ONLY+=("-only-testing:TawnyWatchUITests/WatchTests/$t"); done

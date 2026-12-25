@@ -42,8 +42,8 @@ struct PostView: View {
     private var actions: some View {
         HStack(spacing: 4) {
             action(marks.isFavourite(post) ? "heart.fill" : "heart", "Favourite", marks.isFavourite(post) ? .pink : nil) { marks.toggleFavourite(post) }
-            action("arrow.up", "Vote up", marks.vote(post) == 1 ? .green : nil) { marks.vote(1, post) }
-            action("arrow.down", "Vote down", marks.vote(post) == -1 ? .orange : nil) { marks.vote(-1, post) }
+            action(marks.vote(post) == 1 ? "hand.thumbsup.fill" : "hand.thumbsup", "Vote up", marks.vote(post) == 1 ? .green : nil) { marks.vote(1, post) }
+            action(marks.vote(post) == -1 ? "hand.thumbsdown.fill" : "hand.thumbsdown", "Vote down", marks.vote(post) == -1 ? .orange : nil) { marks.vote(-1, post) }
             download
         }
     }
@@ -77,14 +77,14 @@ struct PostView: View {
     }
 
     private var facts: String {
-        var parts = ["\(post.score) points", "\(post.favourites) favourites", ["s": "Safe", "q": "Questionable", "e": "Explicit"][post.rating.rawValue] ?? "",
-                     "\(post.original.width) × \(post.original.height)", post.ext.uppercased(), megabytes(Int64(post.size))]
-        if let seconds = post.duration { parts.append(clock(seconds)) }
+        var lines = [["\(post.score) points", "\(post.favourites) favourites"],
+                     [["s": "Safe", "q": "Questionable", "e": "Explicit"][post.rating.rawValue] ?? "", post.ext.uppercased(), post.duration.map(clock) ?? ""],
+                     ["\(post.original.width) × \(post.original.height)", megabytes(Int64(post.size))]]
         if let entry = library.entry(post) {
-            parts.append(entry.problem ?? (entry.stage == .done ? (post.hasSound ? (entry.hasOriginalSound ? "Saved with the original sound" : "Saved with the site's sound") : "Saved")
-                : entry.stage == .sound ? "Saved, getting the original sound" : "Loading"))
+            lines.append([entry.problem ?? (entry.stage == .done ? (post.hasSound ? (entry.hasOriginalSound ? "Saved with the original sound" : "Saved with the site's sound") : "Saved")
+                : entry.stage == .sound ? "Saved, getting the original sound" : "Loading")])
         }
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+        return lines.map { $0.filter { !$0.isEmpty }.joined(separator: " · ") }.joined(separator: "\n")
     }
 
     private func row(_ title: String, _ value: String?, _ route: Route) -> some View {
