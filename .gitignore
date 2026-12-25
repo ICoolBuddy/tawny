@@ -2,3 +2,4 @@ Clips/
 *.xcodeproj
 build/
 .DS_Store
+.build/

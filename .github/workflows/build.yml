@@ -67,6 +67,23 @@ jobs:
           name: xcodebuild-log
           path: build/xcodebuild.log
 
+  core:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test TawnyKit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          gh release download "$CLIPS" -D Clips
+          set +e
+          (cd Packages/TawnyKit && TAWNY_CLIPS="$GITHUB_WORKSPACE/Clips" swift test) > test.log 2>&1
+          STATUS=$?
+          grep -E 'error:|failed|Executed' test.log | sort -u | head -40
+          exit $STATUS
+
   # Both apps start, run all clips and are photographed. The decoders are the Mac's, so the results say nothing about the devices.
   simulator:
     runs-on: xcode-27

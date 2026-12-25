@@ -1,0 +1,173 @@
+import Foundation
+import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+@testable import TawnyKit
+
+/// Answers in the site's shape, with made-up content.
+private let onePost = """
+{"id":100,"created_at":"2026-12-24T13:30:34.633-05:00","files":{"meta":{"md5":"0","ext":"webm","size":16000000,"duration":69.2,"has_sample":true},
+"original":{"width":3840,"height":2160,"url":"https://example.org/a.webm"},"preview":{"width":455,"height":256,"jpg":"https://example.org/p.jpg","webp":"https://example.org/p.webp"},
+"sample":{"width":1511,"height":850,"jpg":"https://example.org/s.jpg","webp":"https://example.org/s.webp"},
+"video":{"has":true,"original":{"fps":30,"codec":"vp9","size":16000000,"width":3840,"height":2160,"url":"https://example.org/a.webm"},
+"variants":{"mp4":{"codec":"avc1.4D401E","fps":30,"size":6000000,"width":1920,"height":1080,"url":"https://example.org/a_alt.mp4"}},
+"samples":{"480p":{"codec":"avc1.4D401E","size":300,"width":854,"height":480,"url":"https://example.org/a_480p.mp4"},"720p":{"codec":"avc1.4D401E","size":400,"width":1280,"height":720,"url":"https://example.org/a_720p.mp4"}}}},
+"uploader_id":7,"stats":{"score":{"up":23,"down":-1,"total":22},"fav_count":13,"is_favorited":true,"vote":1,"comment_count":2},"flags":{"deleted":false},
+"relationships":{"parent_id":null,"children":[5]},"pools":[9],"rating":"s","sources":[],"description":"","tags":{"artist":["someone","sound_warning"],"general":["blue_sky","tree"],"meta":["sound"],"lore":[]}}
+"""
+private let picturePost = """
+{"id":99,"created_at":"2026-12-24T13:30:34-05:00","files":{"meta":{"ext":"png","size":10,"duration":null,"has_sample":false},"original":{"width":10,"height":20,"url":null},
+"preview":{"width":1,"height":2,"jpg":null},"sample":{},"video":{}},"rating":"q","tags":{"artist":[],"general":["tree"]}}
+"""
+
+private final class Recorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var all: [URLRequest] = []
+    private var answers: [(String, Int)]
+    init(_ answers: [(String, Int)]) { self.answers = answers }
+    var requests: [URLRequest] { lock.withLock { all } }
+    func take(_ request: URLRequest) -> (Data, Int) {
+        lock.withLock {
+            all.append(request)
+            let answer = answers.count > 1 ? answers.removeFirst() : answers[0]
+            return (Data(answer.0.utf8), answer.1)
+        }
+    }
+}
+
+final class SiteTests: XCTestCase {
+    private func site(_ answers: (String, Int)..., login: Login? = Login(name: " me ", key: "k")) -> (Site, Recorder) {
+        let recorder = Recorder(answers)
+        return (Site(login: login, pace: Pace(gap: 0)) { recorder.take($0) }, recorder)
+    }
+
+    func testReadsAVideoPost() async throws {
+        let (site, recorder) = site(("[\(onePost),\(picturePost)]", 200))
+        let (posts, next) = try await site.posts(.subscriptions)
+        let post = try XCTUnwrap(posts.first)
+        XCTAssertEqual(posts.count, 2)
+        XCTAssertEqual(post.kind, .video)
+        XCTAssertTrue(post.hasSound && post.isFavourite && post.isAvailable)
+        XCTAssertEqual(post.artists, ["someone"])
+        XCTAssertEqual(post.mp4s.map(\.height), [1080, 720, 480])
+        XCTAssertEqual(post.stream(shortSide: 720)?.height, 720)
+        XCTAssertEqual(post.stream(shortSide: 100)?.height, 480)
+        XCTAssertEqual(post.originalVideo?.height, 2160)
+        XCTAssertNotNil(post.createdAt)
+        XCTAssertFalse(posts[1].isAvailable)
+        XCTAssertNotNil(posts[1].createdAt)
+        XCTAssertEqual(next, .before(99))
+        let request = try XCTUnwrap(recorder.requests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://e621.net/posts.json?mode=extended&limit=40&tags=search:subscriptions")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Tawny/0.2 (personal viewer)")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Basic bWU6aw==")
+    }
+
+    func testPostSurvivesStorage() async throws {
+        let (site, _) = site(("[\(onePost)]", 200))
+        let post = try await site.posts(.hot).posts[0]
+        XCTAssertEqual(try JSONDecoder().decode(Post.self, from: JSONEncoder().encode(post)), post)
+    }
+
+    func testPlusInATagIsNotASpace() async throws {
+        let (site, recorder) = site(("[]", 200))
+        let next = try await site.posts(.search("a+b  c&d")).next
+        XCTAssertNil(next)
+        XCTAssertTrue(recorder.requests[0].url!.absoluteString.hasSuffix("tags=a%2Bb%20c%26d"))
+    }
+
+    func testPages() {
+        XCTAssertEqual(Feed.newest.page(after: nil, received: [5, 3, 4], limit: 3), .before(3))
+        XCTAssertEqual(Feed.search("tree order:score").page(after: nil, received: [5], limit: 40), .number(2))
+        XCTAssertEqual(Feed.favourites.page(after: .number(4), received: [5], limit: 40), .number(5))
+        XCTAssertNil(Feed.favourites.page(after: .number(4), received: [], limit: 40))
+        XCTAssertNil(Feed.popular(.day).page(after: nil, received: [5], limit: 40))
+        XCTAssertNil(Feed.hot.page(after: .number(750), received: [5], limit: 40))
+    }
+
+    func testChangesAreSentAsTheSiteWants() async throws {
+        let (site, recorder) = site(("{}", 200))
+        try await site.setFavourite(true, post: 5)
+        try await site.setFavourite(false, post: 5)
+        try await site.vote(-1, post: 5)
+        try await site.vote(0, post: 5)
+        try await site.subscribe(to: "a+b")
+        let sent = recorder.requests.map { "\($0.httpMethod!) \($0.url!.path)\($0.url!.query.map { "?" + $0 } ?? "") \(String(decoding: $0.httpBody ?? Data(), as: UTF8.self))" }
+        XCTAssertEqual(sent, ["POST /favorites.json post_id=5", "DELETE /favorites/5.json ", "POST /posts/5/votes.json?score=-1&no_unvote=true ", "DELETE /posts/5/votes.json ",
+                              "POST /tag_subscriptions.json tag_name=a%2Bb"])
+    }
+
+    func testNothingIsChangedWithoutALogin() async {
+        let (site, recorder) = site(("{}", 200), login: nil)
+        do { try await site.setFavourite(true, post: 5); XCTFail("sent") } catch { XCTAssertEqual(error as? SiteError, .login) }
+        XCTAssertTrue(recorder.requests.isEmpty)
+    }
+
+    func testErrors() async {
+        for (body, status, expected) in [("", 401, SiteError.login), ("{\"message\":\"Too many tags\"}", 422, .refused("Too many tags")), ("{\"reason\":\"Access Denied\"}", 403, .refused("Access Denied")),
+                                         ("", 404, .notFound), ("<html>", 520, .down(520)), ("<html>", 200, .format), ("[{\"id\":1}]", 200, .format)] {
+            let (site, _) = site((body, status))
+            do { _ = try await site.posts(.newest); XCTFail("\(status) passed") } catch { XCTAssertEqual(error as? SiteError, expected) }
+        }
+    }
+
+    func testAWriteIsNeverRepeated() async {
+        let (site, recorder) = site(("", 429))
+        do { try await site.vote(1, post: 5); XCTFail("passed") } catch { XCTAssertEqual(error as? SiteError, .tooFast) }
+        XCTAssertEqual(recorder.requests.count, 1)
+    }
+
+    func testEmptyListsInBothShapes() async throws {
+        let (a, _) = site(("{\"comments\":[]}", 200)), (b, _) = site(("[]", 200))
+        let first = try await a.comments(on: 1), second = try await b.comments(on: 1)
+        XCTAssertEqual(first, [])
+        XCTAssertEqual(second, [])
+    }
+
+    func testPaceKeepsItsDistance() async throws {
+        let pace = Pace(gap: 0.1), start = Date()
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<5 { group.addTask { try await pace.turn() } }
+            try await group.waitForAll()
+        }
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.39)
+    }
+
+    func testTheKeyIsNeverPrinted() {
+        let login = Login(name: "someone", key: "secret-key")
+        var dumped = ""
+        dump(login, to: &dumped)
+        for text in ["\(login)", String(reflecting: login), "\(Optional(login) as Any)", dumped] { XCTAssertFalse(text.contains("secret") || text.contains("someone"), text) }
+    }
+
+    func testBlacklist() async throws {
+        let (site, _) = site(("[\(onePost)]", 200))
+        let post = try await site.posts(.hot).posts[0]
+        for (text, hidden) in [("tree", true), ("TREE", true), ("tree blue_sky", true), ("tree -blue_sky", false), ("tree -red", true), ("red\ntree", true), ("tree red", false),
+                               ("rating:s", true), ("rating:safe tree", true), ("rating:e", false), ("~red ~tree", true), ("~red ~green", false), ("score:<20", false), ("score:>=22", true),
+                               ("score:20..30", true), ("favcount:..5", false), ("blue_*", true), ("*sky", true), ("b*_s*y", true), ("*_moon", false), ("id:100", true), ("# tree", false),
+                               ("red # tree", false), ("type:webm", true), ("userid:7", true), ("pool:9", true), ("", false), ("-red", true)] {
+            XCTAssertEqual(Blacklist(text).hides(post), hidden, "'\(text)'")
+        }
+    }
+
+    /// Real answers, kept outside the repository: TAWNY_REAL=<folder with *.json>.
+    func testRealAnswers() throws {
+        guard let path = ProcessInfo.processInfo.environment["TAWNY_REAL"] else { throw XCTSkip("no real answers") }
+        let site = Site(login: nil)
+        for file in try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: path), includingPropertiesForKeys: nil) where file.pathExtension == "json" {
+            let data = try Data(contentsOf: file)
+            let sent = (try JSONSerialization.jsonObject(with: data) as? [Any])?.count
+            let posts = try site.decodePosts(data)
+            XCTAssertEqual(posts.count, sent)
+            for post in posts {
+                XCTAssertNotNil(post.createdAt)
+                XCTAssertGreaterThan(post.original.width, 0)
+                XCTAssertNotNil(post.preview?.url)
+                if post.kind == .video { XCTAssertFalse(post.mp4s.isEmpty, "\(post.id) \(post.originalVideo?.codec ?? "")") }
+            }
+            print("REAL \(file.lastPathComponent): \(posts.count) posts, \(posts.filter { $0.kind == .video }.count) videos")
+        }
+    }
+}
