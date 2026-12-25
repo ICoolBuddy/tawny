@@ -75,8 +75,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { scheme: Tawny, platform: iOS, kind: iPhone, id: app.tawny.viewer, product: Tawny }
-          - { scheme: TawnyWatch, platform: watchOS, kind: Apple Watch, id: app.tawny.viewer.watchkitapp, product: TawnyWatch }
+          - { scheme: Tawny, platform: iOS, kind: "^iPhone [0-9]+ Pro$", id: app.tawny.viewer, product: Tawny }
+          - { scheme: TawnyWatch, platform: watchOS, kind: "^Apple Watch Series", id: app.tawny.viewer.watchkitapp, product: TawnyWatch }
     steps:
       - uses: actions/checkout@v6
       - name: Prepare
@@ -99,7 +99,7 @@ jobs:
           set -e
           APP=$(find build/dd/Build/Products -maxdepth 2 -name '${{ matrix.product }}.app' | head -1)
           DEV=$(xcrun simctl list devices available -j | jq -r --arg k "${{ matrix.kind }}" --arg p "${{ matrix.platform }}" \
-            '[.devices|to_entries[]|select(.key|contains($p+"-27"))|.value[]|select(.name|startswith($k))]|last|.udid')
+            '[.devices|to_entries[]|select(.key|contains($p+"-27"))|.value[]|select(.name|test($k))]|last|.udid')
           echo "simulator $DEV, app $APP"
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b > /dev/null
           xcrun simctl install "$DEV" "$APP"
