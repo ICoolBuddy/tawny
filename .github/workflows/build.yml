@@ -28,7 +28,6 @@ jobs:
         run: |
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
-          gh release download "$CLIPS" -D Clips
           brew install --quiet xcodegen
           xcodegen generate
       - name: Archive (unsigned)
@@ -51,10 +50,9 @@ jobs:
           [ -d "$WATCH" ] || { echo "::error::Watch app missing"; exit 1; }
           lipo -info "$WATCH/TawnyWatch"
           lipo -archs "$WATCH/TawnyWatch" | tr ' ' '\n' | grep -qx arm64 || { echo "::error::no arm64 in the Watch app"; exit 1; }
-          for a in "$APP" "$WATCH"; do
-            n=$(ls "$a" | grep -cE '\.(mp4|webm)$'); echo "$a: $n clips"
-            [ "$n" -eq 11 ] || { echo "::error::expected 11 clips"; exit 1; }
-          done
+          # Nothing of the demo may be in the real app.
+          for f in "$APP/Tawny" "$WATCH/TawnyWatch"; do ! grep -aq TawnyDemo "$f" || { echo "::error::demo code in $f"; exit 1; }; done
+          ! find "$APP" -name '*.mp4' -o -name '*.webm' | grep -q . || { echo "::error::clips in the app"; exit 1; }
           (cd build && zip -qry Tawny-unsigned.ipa Payload && ls -la Tawny-unsigned.ipa)
       - uses: actions/upload-artifact@v6
         with:
@@ -84,16 +82,10 @@ jobs:
           grep -E 'error:|failed|Executed' test.log | sort -u | head -40
           exit $STATUS
 
-  # Both apps start, run all clips and are photographed. The decoders are the Mac's, so the results say nothing about the devices.
-  simulator:
+  # The Watch app on made-up content: walks through it, checks what it does and takes pictures.
+  watch:
     runs-on: xcode-27
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { scheme: Tawny, platform: iOS, kind: "^iPhone [0-9]+ Pro$", id: app.tawny.viewer, product: Tawny }
-          - { scheme: TawnyWatch, platform: watchOS, kind: "^Apple Watch Series", id: app.tawny.viewer.watchkitapp, product: TawnyWatch }
     steps:
       - uses: actions/checkout@v6
       - name: Prepare
@@ -104,32 +96,60 @@ jobs:
           gh release download "$CLIPS" -D Clips
           brew install --quiet xcodegen
           xcodegen generate
-      - name: Build, start, run the clips
+      - name: Build
         run: |
           mkdir -p out
+          DEV=$(xcrun simctl list devices available -j | jq -r '[.devices|to_entries[]|select(.key|contains("watchOS-27"))|.value[]|select(.name|test("^Apple Watch Series.*46"))]|last|.udid')
+          echo "DEV=$DEV" >> "$GITHUB_ENV"
+          (xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b) > /dev/null 2>&1 &
           set +e
-          xcodebuild build -project Tawny.xcodeproj -scheme ${{ matrix.scheme }} -configuration Debug \
-            -destination 'generic/platform=${{ matrix.platform }} Simulator' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO > out/xcodebuild.log 2>&1
+          xcodebuild build-for-testing -project Tawny.xcodeproj -scheme TawnyWatchUI -destination "id=$DEV" -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO > out/xcodebuild.log 2>&1
+          STATUS=$?
+          grep -E 'error: |\*\* TEST BUILD' out/xcodebuild.log | sort -u | head -60
+          [ $STATUS -eq 0 ] || exit $STATUS
+          wait
+          cp Clips/*.mp4 Clips/*.webm "$(find build/dd/Build/Products -maxdepth 2 -name TawnyWatch.app | head -1)"/
+      - name: Test
+        run: |
+          set +e
+          xcodebuild test-without-building -project Tawny.xcodeproj -scheme TawnyWatchUI -destination "id=$DEV" -derivedDataPath build/dd \
+            -resultBundlePath out/ui.xcresult -parallel-testing-enabled NO > out/test.log 2>&1
+          STATUS=$?
+          grep -E "error: |Test Case .*(passed|failed)|\*\* TEST" out/test.log | sort -u | head -60
+          xcrun xcresulttool export attachments --path out/ui.xcresult --output-path out/shots
+          rm -rf out/ui.xcresult
+          exit $STATUS
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: watch-ui
+          path: out
+
+  phone:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build, start, photograph
+        run: |
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          brew install --quiet xcodegen
+          xcodegen generate
+          mkdir -p out
+          set +e
+          xcodebuild build -project Tawny.xcodeproj -scheme Tawny -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO > out/xcodebuild.log 2>&1
           STATUS=$?
           grep -E 'error: |\*\* BUILD' out/xcodebuild.log | sort -u | head -60
           [ $STATUS -eq 0 ] || exit $STATUS
           set -e
-          APP=$(find build/dd/Build/Products -maxdepth 2 -name '${{ matrix.product }}.app' | head -1)
-          DEV=$(xcrun simctl list devices available -j | jq -r --arg k "${{ matrix.kind }}" --arg p "${{ matrix.platform }}" \
-            '[.devices|to_entries[]|select(.key|contains($p+"-27"))|.value[]|select(.name|test($k))]|last|.udid')
-          echo "simulator $DEV, app $APP"
+          DEV=$(xcrun simctl list devices available -j | jq -r '[.devices|to_entries[]|select(.key|contains("iOS-27"))|.value[]|select(.name|test("^iPhone [0-9]+ Pro$"))]|last|.udid')
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b > /dev/null
-          xcrun simctl install "$DEV" "$APP"
-          xcrun simctl io "$DEV" screenshot out/0-before.png || true
-          xcrun simctl launch "$DEV" ${{ matrix.id }} -TawnyAutorun YES
-          sleep 20; xcrun simctl io "$DEV" screenshot out/1-running.png
-          R="$(xcrun simctl get_app_container "$DEV" ${{ matrix.id }} data)/Documents/report.txt"
-          for i in $(seq 1 24); do grep -q 'all clips done' "$R" 2>/dev/null && break; sleep 5; done
-          xcrun simctl io "$DEV" screenshot out/2-done.png
-          cp "$R" out/ && cat "$R"
-          grep -q 'all clips done' "$R"
+          xcrun simctl install "$DEV" "$(find build/dd/Build/Products -maxdepth 2 -name Tawny.app | head -1)"
+          xcrun simctl launch "$DEV" app.tawny.viewer -TawnyDemo YES
+          sleep 12; xcrun simctl io "$DEV" screenshot out/login.png
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: simulator-${{ matrix.product }}
+          name: phone-ui
           path: out

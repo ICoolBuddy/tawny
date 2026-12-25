@@ -56,6 +56,12 @@ public struct Subscription: Decodable, Identifiable, Sendable, Hashable {
     public var tag_name: String?
 }
 
+public struct Suggestion: Decodable, Identifiable, Sendable, Hashable {
+    public var id: Int
+    public var name: String
+    public var post_count: Int?
+}
+
 public struct Comment: Decodable, Identifiable, Sendable, Hashable {
     public var id: Int
     public var creator_name: String?
@@ -97,7 +103,7 @@ public struct Site: Sendable {
     private let base: URL
     private let pace: Pace
     private let transport: Transport
-    static let agent = "Tawny/0.2 (personal viewer)"
+    public static let agent = "Tawny/0.2 (personal viewer)"
 
     public init(login: Login?, base: URL = URL(string: "https://e621.net")!, pace: Pace = Pace(), transport: @escaping Transport = Site.network) {
         self.login = login
@@ -145,6 +151,12 @@ public struct Site: Sendable {
     public func comments(on post: Int) async throws -> [Comment] {
         try list(await get("/comments.json", [("group_by", "comment"), ("search[post_id]", "\(post)"), ("search[order]", "id_asc"), ("limit", "100")]))
             .filter { $0.is_hidden != true }
+    }
+
+    /// Up to ten tags that begin like this, the most used first. Fewer than three letters find nothing.
+    public func suggestions(for text: String) async throws -> [Suggestion] {
+        guard text.count >= 3 else { return [] }
+        return try list(await get("/tags/autocomplete.json", [("search[name_matches]", text)]))
     }
 
     // MARK: Changing the account

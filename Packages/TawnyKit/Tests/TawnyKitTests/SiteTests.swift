@@ -125,6 +125,24 @@ final class SiteTests: XCTestCase {
         XCTAssertEqual(second, [])
     }
 
+    func testSuggestions() async throws {
+        let (site, recorder) = site(("[{\"id\":1,\"name\":\"red_fox\",\"post_count\":5,\"category\":5,\"antecedent_name\":null}]", 200))
+        let short = try await site.suggestions(for: "re"), found = try await site.suggestions(for: "red_f")
+        XCTAssertEqual(short, [])
+        XCTAssertEqual(found.map(\.name), ["red_fox"])
+        XCTAssertEqual(recorder.requests.map { $0.url!.absoluteString }, ["https://e621.net/tags/autocomplete.json?search%5Bname_matches%5D=red_f"])
+    }
+
+    func testPieces() {
+        let first = Piece(file: "a-b.webm", offset: 10, length: 20, total: 100)
+        XCTAssertEqual(Piece(fileName: first.fileName), first)
+        for name in ["piece-10-20-100-", "piece-90-20-100-a", "piece-x-20-100-a", "part-a", "piece--1-20-100-a"] { XCTAssertNil(Piece(fileName: name), name) }
+        XCTAssertEqual(Piece.missing(of: "a-b.webm", from: 0, total: 100, have: [first], size: 40).map { [$0.offset, $0.end] }, [[0, 10], [30, 70], [70, 100]])
+        XCTAssertEqual(Piece.missing(of: "other", from: 90, total: 100, have: [first], size: 40).map { [$0.offset, $0.end] }, [[90, 100]])
+        XCTAssertEqual(ContentRange("bytes 10-29/100"), ContentRange(start: 10, count: 20, total: 100))
+        for text in [nil, "", "bytes */100", "bytes 30-10/100", "bytes 0-9/*"] { XCTAssertNil(ContentRange(text)) }
+    }
+
     func testPaceKeepsItsDistance() async throws {
         let pace = Pace(gap: 0.1), start = Date()
         try await withThrowingTaskGroup(of: Void.self) { group in
