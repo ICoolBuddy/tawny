@@ -101,5 +101,7 @@ schemes:
         TawnyWatchUITests: [test]
     test:
       config: Debug
+      # Attaching the debugger took longer than a test waits for the app to start.
+      debugEnabled: false
       targets:
         - TawnyWatchUITests

@@ -123,6 +123,8 @@ jobs:
           xcrun simctl install "$DEV" "$(find build/dd/Build/Products -maxdepth 2 -name TawnyWatch.app | head -1)"
           time xcrun simctl launch "$DEV" app.tawny.viewer.watchkitapp -TawnyDemo YES
           sleep 5; xcrun simctl terminate "$DEV" app.tawny.viewer.watchkitapp || true
+          # A simulator that has just started keeps the Mac busy for a while.
+          for _ in $(seq 24); do L=$(sysctl -n vm.loadavg | awk '{print int($2)}'); echo "load $L"; [ "$L" -lt 5 ] && break; sleep 5; done
       - name: Test
         run: |
           ONLY=(); for t in ${{ matrix.tests }}; do ONLY+=("-only-testing:TawnyWatchUITests/WatchTests/$t"); done
