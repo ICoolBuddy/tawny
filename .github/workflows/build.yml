@@ -1,0 +1,118 @@
+name: Build
+
+on:
+  push:
+    paths-ignore: ["**/*.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  XCODE_APP: /Applications/Xcode_27.2.app
+  CLIPS: clips-1
+
+jobs:
+  archive:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+          gh release download "$CLIPS" -D Clips
+          brew install --quiet xcodegen
+          xcodegen generate
+      - name: Archive (unsigned)
+        run: |
+          mkdir -p build
+          set +e
+          xcodebuild archive -project Tawny.xcodeproj -scheme Tawny -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Tawny.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} > build/xcodebuild.log 2>&1
+          STATUS=$?
+          grep -E 'error: |\*\* ARCHIVE' build/xcodebuild.log | sort -u | head -60
+          [ $STATUS -eq 0 ] || { tail -40 build/xcodebuild.log; exit $STATUS; }
+      - name: Package and check
+        run: |
+          set -e
+          mkdir -p build/Payload
+          cp -R build/Tawny.xcarchive/Products/Applications/Tawny.app build/Payload/
+          APP=build/Payload/Tawny.app; WATCH=$APP/Watch/TawnyWatch.app
+          [ -d "$WATCH" ] || { echo "::error::Watch app missing"; exit 1; }
+          lipo -info "$WATCH/TawnyWatch"
+          lipo -archs "$WATCH/TawnyWatch" | tr ' ' '\n' | grep -qx arm64 || { echo "::error::no arm64 in the Watch app"; exit 1; }
+          for a in "$APP" "$WATCH"; do
+            n=$(ls "$a" | grep -cE '\.(mp4|webm)$'); echo "$a: $n clips"
+            [ "$n" -eq 11 ] || { echo "::error::expected 11 clips"; exit 1; }
+          done
+          (cd build && zip -qry Tawny-unsigned.ipa Payload && ls -la Tawny-unsigned.ipa)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Tawny-unsigned-ipa
+          path: build/Tawny-unsigned.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: xcodebuild-log
+          path: build/xcodebuild.log
+
+  # Both apps start, run all clips and are photographed. The decoders are the Mac's, so the results say nothing about the devices.
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { scheme: Tawny, platform: iOS, kind: iPhone, id: app.tawny.viewer, product: Tawny }
+          - { scheme: TawnyWatch, platform: watchOS, kind: Apple Watch, id: app.tawny.viewer.watchkitapp, product: TawnyWatch }
+    steps:
+      - uses: actions/checkout@v6
+      - name: Prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          gh release download "$CLIPS" -D Clips
+          brew install --quiet xcodegen
+          xcodegen generate
+      - name: Build, start, run the clips
+        run: |
+          mkdir -p out
+          set +e
+          xcodebuild build -project Tawny.xcodeproj -scheme ${{ matrix.scheme }} -configuration Debug \
+            -destination 'generic/platform=${{ matrix.platform }} Simulator' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO > out/xcodebuild.log 2>&1
+          STATUS=$?
+          grep -E 'error: |\*\* BUILD' out/xcodebuild.log | sort -u | head -60
+          [ $STATUS -eq 0 ] || exit $STATUS
+          set -e
+          APP=$(find build/dd/Build/Products -maxdepth 2 -name '${{ matrix.product }}.app' | head -1)
+          DEV=$(xcrun simctl list devices available -j | jq -r --arg k "${{ matrix.kind }}" --arg p "${{ matrix.platform }}" \
+            '[.devices|to_entries[]|select(.key|contains($p+"-27"))|.value[]|select(.name|startswith($k))]|last|.udid')
+          echo "simulator $DEV, app $APP"
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b > /dev/null
+          xcrun simctl install "$DEV" "$APP"
+          xcrun simctl io "$DEV" screenshot out/0-before.png || true
+          xcrun simctl launch "$DEV" ${{ matrix.id }} -TawnyAutorun YES
+          sleep 20; xcrun simctl io "$DEV" screenshot out/1-running.png
+          R="$(xcrun simctl get_app_container "$DEV" ${{ matrix.id }} data)/Documents/report.txt"
+          for i in $(seq 1 24); do grep -q 'all clips done' "$R" 2>/dev/null && break; sleep 5; done
+          xcrun simctl io "$DEV" screenshot out/2-done.png
+          cp "$R" out/ && cat "$R"
+          grep -q 'all clips done' "$R"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: simulator-${{ matrix.product }}
+          path: out

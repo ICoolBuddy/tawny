@@ -1,0 +1,83 @@
+name: Tawny
+options:
+  deploymentTarget:
+    iOS: "27.0"
+    watchOS: "27.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    GENERATE_INFOPLIST_FILE: NO
+    TAWNY_BUNDLE_ID: app.tawny.viewer
+targets:
+  Tawny:
+    type: application
+    platform: iOS
+    sources:
+      - path: Phone
+      - path: Shared
+      - path: Clips
+        buildPhase: resources
+    dependencies:
+      - target: TawnyWatch
+    info:
+      path: Phone/Info.plist
+      properties:
+        CFBundleDisplayName: Tawny
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIBackgroundModes: [audio]
+        # The test report can be read from a computer.
+        UIFileSharingEnabled: true
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(TAWNY_BUNDLE_ID)
+        PRODUCT_NAME: Tawny
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  TawnyWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: Watch
+      - path: Shared
+      - path: Clips
+        buildPhase: resources
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Tawny
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: $(TAWNY_BUNDLE_ID)
+        WKRunsIndependentlyOfCompanionApp: true
+        UIBackgroundModes: [audio]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(TAWNY_BUNDLE_ID).watchkitapp
+        PRODUCT_NAME: TawnyWatch
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+schemes:
+  Tawny:
+    build:
+      targets:
+        Tawny: all
+        TawnyWatch: all
+    archive:
+      config: Release
+  TawnyWatch:
+    build:
+      targets:
+        TawnyWatch: all
