@@ -86,6 +86,9 @@ final class Courier: NSObject, URLSessionDownloadDelegate {
         pieces().filter { $0.file == file && $0.total == total && $0.covers(place) }.max { $0.end < $1.end }
     }
 
+    /// Everything the system has been asked for, and what of it has come.
+    func loading() async -> [(piece: Piece, received: Int64)] { await running().map { ($0.piece, $0.task.countOfBytesReceived) } }
+
     /// What the system is loading of the file while it gets on with the piece at `place`; nil when the app should load there by itself. The system's loads are left alone: begun again in the background they would have to wait.
     func progress(of file: String, at place: Int64, total: Int64) async -> [(piece: Piece, received: Int64)]? {
         let all = await running().filter { $0.piece.file == file }

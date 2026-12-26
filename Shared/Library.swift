@@ -32,7 +32,12 @@ final class Library: ObservableObject {
     private var writing: Task<Void, Never>?
     /// Its files are between two names at times.
     private var busy: Int?
-    private var meter = LoadMeter()
+    /// Put together beside the one the app loads: the system may finish later ones earlier.
+    private var putting: Set<Int> = []
+    /// That did not work: they wait for their turn.
+    private var notPut: Set<Int> = []
+    private var meters: [Int: LoadMeter] = [:]
+    private var watcher: Task<Void, Never>?
     private var steps = Steps()
     /// The server did not want several at once: for some minutes one after the other.
     private var refused = Date.distantPast
@@ -110,6 +115,7 @@ final class Library: ObservableObject {
         guard !gone.isEmpty else { return }
         for id in gone {
             progress[id] = nil
+            meters[id] = nil
             Courier.shared.cancel("\(id)")
         }
         sweep()
@@ -199,7 +205,7 @@ final class Library: ObservableObject {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: Self.folder.path)) ?? []
         for name in names where !name.hasPrefix("index") {
             let id = Int(name.prefix { $0.isNumber }), entry = id.flatMap { shelf.items[$0] }
-            if let busy, busy == id { continue }
+            if let id, busy == id || putting.contains(id) { continue }
             if name == entry?.file || (entry != nil && name.hasSuffix("-poster")) || Player.files.contains(name) { continue }
             try? FileManager.default.removeItem(at: Self.folder.appending(path: name))
         }
@@ -226,6 +232,7 @@ final class Library: ObservableObject {
         if !mayWrite { read() }
         guard shelf.pending != nil else { return }
         order()
+        watch()
         guard worker == nil else { return }
         worker = Task {
             await work()
@@ -252,7 +259,7 @@ final class Library: ObservableObject {
     private func work() async {
         var broken = 0, before: (id: Int, bytes: Int64) = (0, 0)
         defer { busy = nil }
-        while let entry = shelf.pending {
+        while let entry = upNext {
             busy = entry.id
             // Something came since the last break: this is a slow connection, not a dead one.
             func gained() -> Bool {
@@ -377,7 +384,7 @@ final class Library: ObservableObject {
             $0.failures = 0
             $0.stage = .done
         }
-        busy = nil
+        if busy == entry.id { busy = nil }
         sweep()
         tellIfDone()
     }
@@ -478,6 +485,80 @@ final class Library: ObservableObject {
         tellIfDone()
     }
 
+    // MARK: Behind the one the app loads
+
+    private var upNext: Entry? { shelf.waiting.first { !putting.contains($0.id) } }
+
+    private func show(_ id: Int, _ file: String, _ done: Int64, _ total: Int64, _ finished: [Piece], _ running: [(piece: Piece, received: Int64)] = []) {
+        let part = meters[id, default: LoadMeter()].part(of: file, done: done, total: total, finished: finished, running: running)
+        if progress[id] != part { progress[id] = part }
+    }
+
+    private func watch() {
+        guard watcher == nil else { return }
+        watcher = Task {
+            while shelf.pending != nil, !Courier.shared.isAway {
+                await lookAtOthers()
+                try? await Task.sleep(for: .seconds(isLookedAt ? 1 : 3))
+            }
+            watcher = nil
+        }
+    }
+
+    /// What the system loads of the later ones: each shows how far it is, and is ready as soon as all of it is here, not when its turn comes.
+    private func lookAtOthers() async {
+        let running = await Courier.shared.loading(), finished = Courier.pieces()
+        for entry in shelf.waiting.prefix(40) where entry.stage == .media && entry.id != busy && !putting.contains(entry.id) {
+            guard let source = Self.source(of: entry, .media) else { continue }
+            let its = finished.filter { $0.file == source.name }, loads = running.filter { $0.piece.file == source.name }
+            let done = Self.size(Courier.folder.appending(path: "part-\(source.name)")), total = its.first?.total ?? loads.first?.piece.total ?? source.size
+            guard total > 0, done > 0 || !its.isEmpty || loads.contains(where: { $0.received > 0 }) else { continue }
+            show(entry.id, source.name, done, total, its, loads)
+            if !notPut.contains(entry.id), Piece.missing(of: source.name, from: done, total: total, have: its, size: total).isEmpty { put(entry, source.name, total) }
+        }
+    }
+
+    private func put(_ entry: Entry, _ name: String, _ total: Int64) {
+        putting.insert(entry.id)
+        Task {
+            let part = Courier.folder.appending(path: "part-\(name)")
+            do {
+                if !FileManager.default.fileExists(atPath: part.path) { FileManager.default.createFile(atPath: part.path, contents: nil) }
+                while Self.size(part) < total, let piece = Courier.piece(of: name, at: Self.size(part), total: total) {
+                    let done = Self.size(part)
+                    try await Task.detached { try Self.join(piece, to: part, at: done) }.value
+                }
+                if Self.size(part) == total, shelf.items[entry.id]?.stage == .media { try await keep(part, name, entry) } else { notPut.insert(entry.id) }
+            } catch {
+                Log.add("put together: \((error as NSError).domain) \((error as NSError).code)")
+                notPut.insert(entry.id)
+            }
+            putting.remove(entry.id)
+            if shelf.items[entry.id]?.stage != .media { progress[entry.id] = nil }
+            sweep()
+            goOn()
+        }
+    }
+
+    #if DEBUG
+    private var hasHeld = false, arrived: Set<String> = []
+    /// As when the system loads: half of each file, later the rest.
+    private func arrive() {
+        let first = busy ?? upNext?.id
+        for entry in shelf.waiting where entry.stage == .media && entry.id != first {
+            guard let source = Self.source(of: entry, .media), arrived.insert(source.name).inserted else { continue }
+            Task {
+                guard let data = source.url.isFileURL ? try? Data(contentsOf: source.url) : try? Demo.picture(source.url) else { return }
+                let half = data.count / 2
+                for (from, to) in [(0, half), (half, data.count)] {
+                    try? await Task.sleep(for: .seconds(from == 0 ? 1 : 14))
+                    try? data[from..<to].write(to: Courier.folder.appending(path: Piece(file: source.name, offset: Int64(from), length: Int64(to - from), total: Int64(data.count)).fileName))
+                }
+            }
+        }
+    }
+    #endif
+
     // MARK: Loading a file
 
     nonisolated private static func size(_ url: URL) -> Int64 { ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value ?? 0 }
@@ -485,6 +566,9 @@ final class Library: ObservableObject {
     /// Piece by piece into a file that survives a broken connection, a suspended app and a restart. The system loads pieces at the same time, also with the wrist down (`Courier`); they are put in here.
     private func fetch(_ name: String, _ url: URL, _ expected: Int64, for id: Int) async throws -> URL {
         let part = Courier.folder.appending(path: "part-\(name)")
+        #if DEBUG
+        if Demo.arrives, !hasHeld { hasHeld = true; progress[id] = 0.2; try await Task.sleep(for: .seconds(40)) }
+        #endif
         // Looked at before: it is here already.
         if let here = Store.shared.find(url) {
             try? FileManager.default.removeItem(at: part)
@@ -497,13 +581,13 @@ final class Library: ObservableObject {
         if !FileManager.default.fileExists(atPath: part.path) { FileManager.default.createFile(atPath: part.path, contents: nil) }
         var total = expected, isSure = false
         // Begun anew, not gone on with: the bar of the same file from before does not count.
-        if progress[id] == nil { meter.restart() }
+        if progress[id] == nil { meters[id] = nil }
         var own: Int64 = 0, spent = 0.0
         while true {
             guard shelf.items[id] != nil else { return part }
             let done = Self.size(part)
             if total > 0 {
-                progress[id] = meter.part(of: name, done: done, total: total, finished: Courier.pieces())
+                show(id, name, done, total, Courier.pieces())
                 if done == total { return part }
                 // Longer than the site said: ask it again.
                 if done > total { total = 0; continue }
@@ -512,7 +596,7 @@ final class Library: ObservableObject {
                     continue
                 }
                 if let running = await Courier.shared.progress(of: name, at: done, total: total) {
-                    progress[id] = meter.part(of: name, done: done, total: total, finished: Courier.pieces(), running: running)
+                    show(id, name, done, total, Courier.pieces(), running)
                     try await Task.sleep(for: .seconds(1))
                     continue
                 }
@@ -542,7 +626,7 @@ final class Library: ObservableObject {
                 if isSure { throw Trouble.gone }
                 isSure = true
                 total = 0
-                meter.restart()
+                meters[id]?.restart()
                 try Data().write(to: part)
                 continue
             case .gone: throw Trouble.gone
@@ -584,12 +668,12 @@ final class Library: ObservableObject {
     /// Lets the system load what is missing. As soon as something is saved, not only when the app is left: then it would have to wait for a convenient moment (see `Courier.order`).
     func order() {
         #if DEBUG
-        if Demo.isOn { return }
+        if Demo.isOn { if Demo.arrives { arrive() }; return }
         #endif
         var room = Self.free - 300_000_000, jobs: [Courier.Job] = []
         // Hundreds of tasks at once help nobody; the next ones follow with every finished file.
         // The files with the better sound come after all the videos, perhaps when nobody looks any more.
-        let next = shelf.waiting.prefix(20), first = next.first?.id
+        let next = shelf.waiting.filter { !putting.contains($0.id) }.prefix(20), first = busy ?? next.first?.id
         let sounds = next.filter { entry in entry.stage == .media && !Self.keepsWhole(entry) && entry.soundBy == nil && !FileManager.default.fileExists(atPath: Self.sentSound(entry.id).path) && entry.post.needsOriginal(forSound: Prefs.isOn(Prefs.originalSound)) }
         for (entry, stage) in next.map({ ($0, $0.stage) }) + sounds.map({ ($0, Entry.Stage.sound) }) {
             // On the screen the app loads this one itself, faster than the system does for it.
@@ -606,7 +690,8 @@ final class Library: ObservableObject {
     /// Woken by the system because pieces arrived.
     func finishArrived() async {
         goOn()
+        await lookAtOthers()
         // See `Courier.wake`: four seconds of the fifteen are used already.
-        for _ in 0..<8 where worker != nil { try? await Task.sleep(for: .milliseconds(500)) }
+        for _ in 0..<8 where worker != nil || !putting.isEmpty { try? await Task.sleep(for: .milliseconds(500)) }
     }
 }

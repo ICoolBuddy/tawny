@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 /// Made-up posts with drawn pictures and test clips, for the simulator. Not in the real app.
 enum Demo {
     static let isOn = UserDefaults.standard.bool(forKey: "TawnyDemo")
+    /// Downloads come as from the system: the first one takes long, the others arrive in two pieces.
+    static let arrives = UserDefaults.standard.bool(forKey: "TawnyDemoArrives")
 
     private static let sizes = [(1600, 1000), (1920, 1080), (1000, 1500), (1400, 1400), (1920, 1080), (900, 2400)]
     private static let artists = ["north_hill", "paper_lantern", "quiet_brush", "ember_studio"]
