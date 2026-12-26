@@ -54,4 +54,15 @@ public struct ContentRange: Equatable, Sendable {
         guard parts.count == 3, let start = parts[0], let end = parts[1], let total = parts[2], start <= end, end < total else { return nil }
         self.init(start: start, count: end - start + 1, total: total)
     }
+
+    /// Which part of the file `got` bytes are, after `asked`; nil when that is not certain. After a pause the system goes on where it was: the answer then names only the rest, though everything is here.
+    public func held(asked: Range<Int64>, got: Int64) -> Range<Int64>? {
+        guard got > 0 else { return nil }
+        let end = start + count
+        if got == count { return start..<end }
+        if start > asked.lowerBound, end == min(asked.upperBound, total), got == end - asked.lowerBound { return asked.lowerBound..<end }
+        // Cut short: what is here is right.
+        if start == asked.lowerBound, got < count { return start..<(start + got) }
+        return nil
+    }
 }

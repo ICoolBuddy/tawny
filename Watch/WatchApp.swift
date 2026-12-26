@@ -18,7 +18,7 @@ struct WatchApp: App {
                 Courier.shared.isAway = now != .active
                 switch now {
                 case .active:
-                    Library.shared.goOn()
+                    Library.shared.tryFailed()
                     Task { await Session.shared.refresh() }
                 case .background:
                     Library.shared.writeNow()
