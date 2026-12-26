@@ -207,7 +207,7 @@ struct PlaylistView: View {
             HStack(spacing: 2) {
                 let goesOn = list.post != nil && !list.shuffles && (list.second > 5 || list.post != list.posts.first)
                 Button { opened = Opened(PlayContext.of(list)) } label: { PlayLabel(title: goesOn ? "Go on" : "Play", detail: goesOn ? place(list) : nil).pane(.bottomLeft, Color.amber) }.accessibilityIdentifier("playlist.play")
-                Button { opened = Opened(PlayContext.of(list, shuffles: true)) } label: { PaneLabel(image: "shuffle", text: "Shuffle").pane(.bottomRight) }.frame(width: 64).accessibilityIdentifier("playlist.shuffle")
+                Button { opened = Opened(PlayContext.of(list, shuffles: true)) } label: { PaneLabel(image: "shuffle", text: "Shuffle").pane(.bottomRight) }.frame(width: 74).accessibilityIdentifier("playlist.shuffle")
             }
             .disabled(entries.allSatisfy { $0.file == nil })
             ListenRow(entries: entries) { opened = Opened(PlayContext.of(list), listens: true) }
@@ -293,10 +293,9 @@ struct PlaylistHead: View {
         .frame(height: 64)
         .overlay { LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.8)], startPoint: .top, endPoint: .bottom) }
         .overlay(alignment: .bottomLeading) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text(name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                Spacer(minLength: 0)
-                Text(posts.isEmpty ? "Empty" : "\(posts.count), \(span(posts.reduce(0) { $0 + ($1.duration ?? 0) }))").font(.footnote.weight(.medium)).fixedSize()
+                Text(posts.isEmpty ? "Empty" : "\(videoCount(posts.count)), \(span(posts.reduce(0) { $0 + ($1.duration ?? 0) }))").font(.footnote.weight(.medium)).lineLimit(1)
             }
             .foregroundStyle(Color.words).padding(.horizontal, 10).padding(.bottom, 7)
         }
@@ -371,7 +370,7 @@ struct SmartView: View {
             PlaylistHead(name: name, posts: entries.map(\.post))
             HStack(spacing: 2) {
                 Button { opened = Opened(PlayContext.of(posts, name)) } label: { PlayLabel(title: "Play").pane(.bottomLeft, Color.amber) }.accessibilityIdentifier("playlist.play")
-                Button { opened = Opened(PlayContext.of(posts, name, shuffles: true)) } label: { PaneLabel(image: "shuffle", text: "Shuffle").pane(.bottomRight) }.frame(width: 64)
+                Button { opened = Opened(PlayContext.of(posts, name, shuffles: true)) } label: { PaneLabel(image: "shuffle", text: "Shuffle").pane(.bottomRight) }.frame(width: 74)
             }
             .padding(.bottom, 4)
             ListenRow(entries: entries) { opened = Opened(PlayContext.of(posts, name), listens: true) }

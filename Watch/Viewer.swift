@@ -16,15 +16,6 @@ extension View {
     func viewer(_ opened: Binding<Opened?>, from pictures: Namespace.ID? = nil) -> some View { modifier(ViewerCover(opened: opened, pictures: pictures)) }
 }
 
-/// Trial: what leaves the crown alive on the page one comes to from the panel. 1: the panel is no sheet. 2: no panel at all. 3, 4: the page takes the crown again. 5: as it was, only closed.
-var panelWay: Int {
-    #if DEBUG
-    UserDefaults.standard.integer(forKey: "panelWay")
-    #else
-    0
-    #endif
-}
-
 private struct ViewerCover: ViewModifier {
     @Binding var opened: Opened?
     let pictures: Namespace.ID?
@@ -83,16 +74,7 @@ struct Viewer: View {
         }
         .simultaneousGesture(swipe)
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in if !isZoomed, !player.listens { openPanel() } })
-        .overlay {
-            if showsPanel, panelWay == 1 {
-                ZStack {
-                    Color.black.opacity(0.72).ignoresSafeArea().onTapGesture { showsPanel = false }
-                    panel { go($0); showsPanel = false; close() }.padding(.top, 34)
-                }
-                .transition(.opacity)
-            }
-        }
-        .sheet(isPresented: Binding { showsPanel && panelWay != 1 } set: { showsPanel = $0 }, onDismiss: { if let chosen { go(chosen); self.chosen = nil; close() }; after?(); after = nil }) {
+        .sheet(isPresented: $showsPanel, onDismiss: { if let chosen { go(chosen); self.chosen = nil; close() }; after?(); after = nil }) {
             panel { chosen = $0; showsPanel = false }
         }
         .sheet(isPresented: $showsQueue) { UpNext(player: player) }
@@ -120,7 +102,7 @@ struct Viewer: View {
 
     /// What is chosen here happens when the panel is gone.
     private func panel(_ go: @escaping (Route) -> Void) -> some View {
-        func then(_ work: @escaping () -> Void) { if panelWay == 1 { showsPanel = false; work() } else { after = work; showsPanel = false } }
+        func then(_ work: @escaping () -> Void) { after = work; showsPanel = false }
         return ViewerPanel(post: player.post, go: go, listen: player.post.kind == .video && player.post.hasSound ? { then { player.toggleListening() } } : nil,
                            queue: player.play != nil ? { then { showsQueue = true } } : nil)
     }
@@ -160,7 +142,6 @@ struct Viewer: View {
 
     private func openPanel() {
         guard !isClosing, !showsPanel else { return }
-        if panelWay == 2 { go(.post(player.post)); return close() }
         hasHeld = 2
         tells = false
         Haptics.play(.click)

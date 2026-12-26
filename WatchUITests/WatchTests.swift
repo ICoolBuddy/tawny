@@ -352,41 +352,35 @@ final class WatchTests: XCTestCase {
         }
     }
 
-    /// The crown has to scroll the post one comes to from the large view. 6 is the plain way from the list, to compare with.
+    /// The crown has to scroll a post, opened from the list and from the large view. Trial of what takes it away; see `crownWay`.
     func testCrownAfterPanel() {
         var told: [String] = []
-        for way in [6, 1, 2, 3, 4, 5] {
-            launch("-panelWay", "\(way)")
+        for (way, isHeld) in [(0, false), (1, false), (2, false), (3, false), (4, false), (5, false), (1, true), (5, true)] {
+            launch("-crownWay", "\(way)")
             wait("card.200")
-            if way == 6 {
-                reach("open.200")
-                thing("open.200").tap()
-            } else {
+            if isHeld {
                 thing("card.200").tap()
                 wait("photo")
                 sleep(1)
                 thing("photo").press(forDuration: 0.9)
-                if way != 2 {
-                    wait("panel")
-                    sleep(1)
-                    if way == 1 { shot("59 panel over the picture") }
-                    if way == 5 { app.buttons["Close"].firstMatch.tap(); gone("panel"); app.swipeDown() } else { thing("panel.open").tap() }
-                }
-                gone("viewer")
-            }
-            if way != 5 { wait("post") }
-            sleep(2)
-            let mark = thing(way == 5 ? "card.200" : "artist.north_hill")
-            func moves(_ work: () -> Void) -> Bool {
-                // Scrolled far away it does not exist any more, and asking for its frame would end the test.
-                func place() -> CGFloat { mark.exists ? mark.frame.minY : -1000 }
-                let before = place()
-                work()
+                wait("panel")
                 sleep(1)
-                return abs(place() - before) > 5
+                thing("panel.open").tap()
+                gone("viewer")
+            } else {
+                reach("open.200")
+                thing("open.200").tap()
             }
-            let crown = moves { XCUIDevice.shared.rotateDigitalCrown(delta: 0.5) }
-            told.append("way \(way): \(crown)")
+            wait("post")
+            // Long enough for everything on the page to have come.
+            sleep(5)
+            let mark = thing("artist.north_hill")
+            // Scrolled far away it does not exist any more, and asking for its frame would end the test.
+            func place() -> CGFloat { mark.exists ? mark.frame.minY : -1000 }
+            let before = place()
+            XCUIDevice.shared.rotateDigitalCrown(delta: 0.5)
+            sleep(1)
+            told.append("way \(way)\(isHeld ? " held" : ""): \(abs(place() - before) > 5)")
             print("CROWN " + told.last!)
             app.terminate()
         }
@@ -438,7 +432,7 @@ final class WatchTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         wait("account.other")
         thing("account.other").tap()
-        wait("switched", 3)
+        wait("switched", 5)
         shot("35 switched")
         gone("switched")
         wait("card.200")

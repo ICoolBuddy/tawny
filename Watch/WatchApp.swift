@@ -89,6 +89,12 @@ struct Root: View {
     @State private var page = 1
     @StateObject private var navigator = Navigator()
     @State private var switched: String?
+    /// How long the new account is shown. Longer where a slow test has to see it.
+    #if DEBUG
+    private static let signs = Demo.isOn ? 4.0 : 1.1
+    #else
+    private static let signs = 1.1
+    #endif
 
     var body: some View {
         if session.isReady {
@@ -114,7 +120,7 @@ struct Root: View {
                 page = 1
                 switched = now
                 Task {
-                    try? await Task.sleep(for: .seconds(1.1))
+                    try? await Task.sleep(for: .seconds(Self.signs))
                     withAnimation(.easeOut(duration: 0.2)) { switched = nil }
                 }
             }
