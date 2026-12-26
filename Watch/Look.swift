@@ -7,10 +7,16 @@ import WatchKit
 extension Color {
     init(hex: UInt32) { self.init(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255) }
 
-    static let pane = Color(hex: 0x1D1A17), paneHigh = Color(hex: 0x332D27)
-    static let words = Color(hex: 0xFFF8EE), wordsSecond = Color(hex: 0xBDB1A2), wordsThird = Color(hex: 0x968B7E)
-    /// Chosen, playing, saved, new.
-    static let amber = Color(hex: 0xFFB347), ink = Color(hex: 0x241300), inkSecond = Color(hex: 0x5B3405)
+    // These come from the chosen theme.
+    static var pane: Color { Look.shared.colours.pane }
+    static var paneHigh: Color { Look.shared.colours.paneHigh }
+    static var words: Color { Look.shared.colours.words }
+    static var wordsSecond: Color { Look.shared.colours.second }
+    static var wordsThird: Color { Look.shared.colours.third }
+    /// Chosen, playing, saved, new. Amber unless another theme is on.
+    static var amber: Color { Look.shared.colours.accent }
+    static var ink: Color { Look.shared.colours.ink }
+    static var inkSecond: Color { Look.shared.colours.inkSecond }
     static let heart = Color(hex: 0xFF6B93), heartPane = Color(hex: 0x5A1E33), heartWords = Color(hex: 0xFFC2D2)
     static let up = Color(hex: 0x5CC46B), upInk = Color(hex: 0x06230B), down = Color(hex: 0xFF7A6B), downInk = Color(hex: 0x2A0703)
     static let warn = Color(hex: 0xFFA45C), saving = Color(hex: 0x7A4B12)
@@ -35,10 +41,10 @@ extension Color {
 struct Tint: Equatable {
     var left = Color.pane, right = Color.pane, handle = Color.paneHigh
 
-    static let plain = Tint()
+    static var plain: Tint { Tint() }
     init() {}
     init(_ wash: Wash?) {
-        guard let wash else { return }
+        guard let wash, Look.shared.choices.tintsPanes else { return }
         if !wash.left.isGrey { left = Self.pane(wash.left) }
         if !wash.right.isGrey {
             right = Self.pane(wash.right)
@@ -186,6 +192,8 @@ struct RowLabel: View {
     var isNew = false
     var color = Color.amber
     var height: CGFloat = 46
+    /// Of the title. Dark where the row lies on the colour of the theme.
+    var words = Color.words
 
     var body: some View {
         HStack(spacing: 9) {
@@ -201,7 +209,7 @@ struct RowLabel: View {
                     .background(isNew ? Color.amber : .clear, in: RoundedRectangle(cornerRadius: 7))
             }
         }
-        .foregroundStyle(Color.words)
+        .foregroundStyle(words)
         .padding(.horizontal, 12).padding(.vertical, 4)
         .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
     }
@@ -270,17 +278,20 @@ struct PanePage<Content: View>: View {
 /// Three uneven panes. It says nothing about the content: the icon, the cover with the wrist down, pulling, loading, the end of a list.
 struct Mark: View {
     var size: CGFloat = 30
+    /// Light to dark; those of the theme when nothing is said.
+    var colours: [Color]?
     /// 0 to 1: the panes light up one after the other.
     var lit = 1.0
     var opacity = 1.0
 
     var body: some View {
+        let colours = colours ?? Look.shared.colours.mark
         let gap = size * 0.07, left = size * 0.54, right = size - left - gap, top = size * 0.36, corner = size * 0.24, inner = size * 0.05
         HStack(spacing: gap) {
-            UnevenRoundedRectangle(topLeadingRadius: corner, bottomLeadingRadius: corner, bottomTrailingRadius: inner, topTrailingRadius: inner).fill(Color(hex: 0xFFC56E)).frame(width: left).opacity(light(0))
+            UnevenRoundedRectangle(topLeadingRadius: corner, bottomLeadingRadius: corner, bottomTrailingRadius: inner, topTrailingRadius: inner).fill(colours[0]).frame(width: left).opacity(light(0))
             VStack(spacing: gap) {
-                UnevenRoundedRectangle(topLeadingRadius: inner, bottomLeadingRadius: inner, bottomTrailingRadius: inner, topTrailingRadius: corner).fill(Color(hex: 0xF0963A)).frame(height: top).opacity(light(1))
-                UnevenRoundedRectangle(topLeadingRadius: inner, bottomLeadingRadius: inner, bottomTrailingRadius: corner, topTrailingRadius: inner).fill(Color(hex: 0xB9622B)).opacity(light(2))
+                UnevenRoundedRectangle(topLeadingRadius: inner, bottomLeadingRadius: inner, bottomTrailingRadius: inner, topTrailingRadius: corner).fill(colours[1]).frame(height: top).opacity(light(1))
+                UnevenRoundedRectangle(topLeadingRadius: inner, bottomLeadingRadius: inner, bottomTrailingRadius: corner, topTrailingRadius: inner).fill(colours[2]).opacity(light(2))
             }
             .frame(width: right)
         }

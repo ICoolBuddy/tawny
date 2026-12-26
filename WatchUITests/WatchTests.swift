@@ -389,6 +389,141 @@ final class WatchTests: XCTestCase {
         XCTAssertFalse(told.contains { $0.contains("false") }, told.joined(separator: "; "))
     }
 
+    /// The lists of the main screen are chosen in Settings; the menu is behind the last one, and one tap away from everywhere.
+    func testTimelines() {
+        launch()
+        wait("card.200")
+        thing("pages.open").tap()
+        wait("pages.menu")
+        sleep(1)
+        shot("61 go to")
+        thing("pages.menu").tap()
+        gone("pages")
+        wait("menu")
+        choose("Settings")
+        reach("settings.timelines")
+        shot("62 settings")
+        thing("settings.timelines").tap()
+        wait("timeline.0")
+        sleep(1)
+        shot("63 timelines")
+        thing("timeline.1").tap()
+        reach("timeline.takeOut")
+        shot("64 a list picked up")
+        thing("timeline.takeOut").tap()
+        gone("timeline.1")
+        reach("add.newest")
+        thing("add.newest").tap()
+        XCUIDevice.shared.rotateDigitalCrown(delta: -4)
+        reach("timeline.newest")
+        sleep(1)
+        shot("65 timelines, changed")
+        app.navigationBars.buttons.firstMatch.tap()
+        wait("settings.timelines")
+        app.navigationBars.buttons.firstMatch.tap()
+        wait("menu")
+        for name in ["Following", "Favourites", "Newest"] {
+            app.swipeLeft()
+            sleep(2)
+            XCTAssertEqual(thing("pages.open").label, name)
+        }
+        let before = thing("card.200").frame.minY
+        XCUIDevice.shared.rotateDigitalCrown(delta: 0.3)
+        XCTAssertLessThan(thing("card.200").frame.minY, before - 5, "the crown does not scroll an added list")
+        app.swipeLeft()
+        for number in 1...4 { shot("66 menu behind the last list \(number)") }
+        sleep(1)
+        XCTAssertEqual(thing("pages.open").label, "Menu")
+        // The crown and everything on it work after the menu has changed places.
+        choose("Settings")
+        wait("settings.timelines")
+        app.navigationBars.buttons.firstMatch.tap()
+        wait("menu")
+        app.swipeLeft()
+        sleep(2)
+        XCTAssertEqual(thing("pages.open").label, "Following", "the ring is not closed")
+        shot("67 the first list again")
+    }
+
+    func testWhatStandsThereWhileLoading() {
+        launch("-TawnyDemoSlow", "YES")
+        wait("waiting")
+        shot("70 a list, loading")
+        wait("card.200", 40)
+        app.swipeRight()
+        wait("menu")
+        choose("Saved searches")
+        wait("waiting")
+        shot("71 saved searches, loading")
+        app.navigationBars.buttons.firstMatch.tap()
+        wait("menu")
+        choose("Comics")
+        wait("waiting")
+        shot("72 comics, loading")
+        reach("comic.7")
+        thing("comic.7").tap()
+        wait("waiting")
+        shot("73 a comic, loading")
+    }
+
+    func testLook() {
+        launch()
+        wait("card.200")
+        // A tall picture on its page: all of it.
+        reach("open.198")
+        thing("open.198").tap()
+        wait("post")
+        sleep(2)
+        shot("74 post, tall picture")
+        app.navigationBars.buttons.firstMatch.tap()
+        wait("feed")
+        XCUIDevice.shared.rotateDigitalCrown(delta: -5)
+        app.swipeRight()
+        wait("menu")
+        choose("Settings")
+        reach("settings.look")
+        thing("settings.look").tap()
+        wait("look.text.0")
+        sleep(1)
+        shot("75 look")
+        thing("look.text.2").tap()
+        reach("look.theme.navy")
+        thing("look.theme.navy").tap()
+        sleep(1)
+        shot("76 look, navy and large")
+        XCTAssertTrue(thing("look.theme.navy").isSelected)
+        let whole = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Whole pictures'")).firstMatch
+        for _ in 0..<10 where !(whole.exists && whole.isHittable) { XCUIDevice.shared.rotateDigitalCrown(delta: 0.3) }
+        whole.tap()
+        sleep(1)
+        shot("77 look, posts")
+        app.terminate()
+        launch("-TawnyDemoKeeps", "YES")
+        wait("card.200")
+        sleep(2)
+        shot("78 timeline, navy and large")
+        reach("card.198")
+        sleep(1)
+        shot("79 whole tall picture in a list")
+        reach("open.198")
+        thing("open.198").tap()
+        wait("post")
+        sleep(2)
+        shot("80 post, navy and large")
+    }
+
+    func testThemes() {
+        for (number, theme) in ["navy", "mint", "rose", "violet", "mono"].enumerated() {
+            launch("-TawnyDemoTheme", theme)
+            wait("card.200")
+            app.swipeRight()
+            wait("menu")
+            sleep(1)
+            shot("\(81 + number) theme \(theme)")
+            app.terminate()
+        }
+    }
+
     /// From the middle of the screen, not only from its edge; a movement up and down stays scrolling.
     func testSwipeBack() {
         launch()

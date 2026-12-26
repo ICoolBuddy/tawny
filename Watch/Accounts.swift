@@ -83,6 +83,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.haptics) private var haptics = true
     @ObservedObject private var library = Library.shared
     @ObservedObject private var session = Session.shared
+    @ObservedObject private var lists = Lists.shared
     @State private var cached: Int64 = 0
     @State private var logSent = false
 
@@ -98,6 +99,11 @@ struct SettingsView: View {
                 .pane()
             }
             .accessibilityIdentifier("settings.storage")
+            VStack(spacing: 2) {
+                NavigationLink(value: Route.look) { RowLabel(image: "paintpalette", title: "Look", detail: "Text size, theme, posts").pane(.top) }.accessibilityIdentifier("settings.look")
+                NavigationLink(value: Route.timelines) { RowLabel(image: "rectangle.stack", title: "Timelines", detail: lists.timelines.entries.map(\.title).joined(separator: ", ")).pane(.bottom) }.accessibilityIdentifier("settings.timelines")
+            }
+            .padding(.top, 4)
             SectionName("Streaming quality")
             Choice(options: [(480, "480"), (720, "720"), (100_000, "Best")], value: $streamSide)
             SectionName("When a video ends")
@@ -154,8 +160,8 @@ struct SpaceBar: View {
             let all = Double(max(1, downloads + seen + Library.free)), width = space.size.width
             HStack(spacing: 2) {
                 RoundedRectangle(cornerRadius: 3).fill(Color.amber).frame(width: part(downloads, all, width))
-                RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0xB9622B)).frame(width: part(seen, all, width))
-                RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0x3A332B))
+                RoundedRectangle(cornerRadius: 3).fill(Look.shared.colours.mark[2]).frame(width: part(seen, all, width))
+                RoundedRectangle(cornerRadius: 3).fill(Color.paneHigh)
             }
         }
         .frame(height: 10)
@@ -183,7 +189,7 @@ struct StorageView: View {
             .padding(.horizontal, 6)
             SpaceBar(downloads: library.bytes, seen: cached).padding(.horizontal, 6).padding(.bottom, 8)
             part(.amber, "Downloads", library.shelf.items.count == 1 ? "1 post" : "\(library.shelf.items.count) posts", library.bytes, .top)
-            part(Color(hex: 0xB9622B), "Seen posts", "Automatic", cached, .bottom)
+            part(Look.shared.colours.mark[2], "Seen posts", "Automatic", cached, .bottom)
             SectionName("Keep seen posts, at most")
             Choice(options: Store.sizes.map { (Int($0), $0 >= 1_000_000_000 ? "\($0 / 1_000_000_000) GB" : "\($0 / 1_000_000)") }, value: $limit)
             Text("What you have not looked at for the longest time goes first. Downloads are never touched.").font(.footnote).foregroundStyle(Color.wordsSecond).padding(.horizontal, 10).padding(.vertical, 6)

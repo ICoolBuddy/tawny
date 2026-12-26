@@ -87,6 +87,7 @@ final class Session: ObservableObject {
         blacklist = Blacklist([Own.string("blacklist", login.id) ?? "", Own.string("hidden", login.id) ?? ""].joined(separator: "\n"))
         account = Own.data("account", login.id).flatMap { try? JSONDecoder().decode(Account.self, from: $0) }
         // This also runs while `Session.shared` is being made: nothing in here may ask for it.
+        Lists.shared.load(login.id)
         FeedModel.accountChanged(keeping: book.logins.map(\.id))
         Comics.shared.load(login.id)
         Marks.shared.forget()
@@ -149,6 +150,7 @@ final class Session: ObservableObject {
         follows = nil
         searches = nil
         blacklist = Blacklist("")
+        Lists.shared.load("")
         FeedModel.accountChanged(keeping: [])
         Comics.shared.load("")
         Marks.shared.forget()
@@ -263,7 +265,7 @@ final class Session: ObservableObject {
 
 /// Small things kept for each account by itself: searches, comics, blacklist. They go with the account.
 enum Own {
-    private static let kinds = ["blacklist", "account", "recentSearches", "comics", "hidden", "goOn"]
+    private static let kinds = ["blacklist", "account", "recentSearches", "comics", "hidden", "goOn", "timelines", "shapes"]
     static func key(_ kind: String, _ account: String) -> String { "\(kind).\(account)" }
     static func string(_ kind: String, _ account: String) -> String? { UserDefaults.standard.string(forKey: key(kind, account)) }
     static func data(_ kind: String, _ account: String) -> Data? { UserDefaults.standard.data(forKey: key(kind, account)) }

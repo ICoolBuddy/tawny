@@ -133,6 +133,8 @@ jobs:
           - { part: comic, tests: "testComic testSwipeBack testAccounts" }
           - { part: lists, tests: "testPlaylists" }
           - { part: panel, tests: "testPanel testSaveASearch" }
+          - { part: custom, tests: "testTimelines testWhatStandsThereWhileLoading" }
+          - { part: themes, tests: "testLook testThemes" }
     steps:
       - uses: actions/download-artifact@v6
         with:

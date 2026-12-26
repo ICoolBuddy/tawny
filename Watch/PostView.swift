@@ -7,7 +7,7 @@ struct PostView: View {
     @StateObject private var list = FeedModel(feed: nil)
     @ObservedObject private var session = Session.shared
     @State private var opened: Opened?
-    @State private var tint = Tint.plain
+    @State private var wash: Wash?
     @State private var artistPosts: Int?
     @State private var comment: TawnyKit.Comment?
     @State private var pool: Pool?
@@ -20,12 +20,14 @@ struct PostView: View {
     /// In the site's order; artists stand on top of the page already.
     private static let kinds = [("contributor", "Contributors"), ("copyright", "Series"), ("character", "Characters"), ("species", "Species"), ("general", "Tags"), ("lore", "Lore"), ("meta", "About the file")]
 
+    private var tint: Tint { Tint(wash ?? Washes.shared[post.id]) }
+
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 4) {
                 Button { list.show([post]); opened = Opened(post: post, list: list) } label: {
-                    Color.clear.frame(height: 112)
-                        .overlay(alignment: .top) { PostPicture(post: post, url: Library.shared.poster(for: post)).aspectRatio(max(0.4, post.aspect), contentMode: .fill).frame(maxWidth: .infinity, maxHeight: 112, alignment: .top).clipped() }
+                    // Whole, and as large as fits on one screen: tall ones get as high as the page is wide.
+                    WholePicture(post: post, url: Library.shared.poster(for: post), box: min(4, max(1, post.aspect)))
                         .overlay(alignment: .bottomTrailing) {
                             Image(systemName: post.kind == .video ? "play.fill" : "arrow.up.left.and.arrow.down.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.words)
                                 .frame(width: 26, height: 22).background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 7)).padding(6)
@@ -53,7 +55,7 @@ struct PostView: View {
         .screenTitle("Post")
         .containerBackground(LinearGradient(colors: [tint.left, .black], startPoint: .top, endPoint: .bottom), for: .navigation)
         .viewer($opened, from: pictures)
-        .onAppear { hasOpened = true; tint = Tint(Washes.shared[post.id]) }
+        .onAppear { hasOpened = true; wash = Washes.shared[post.id] }
         .task { await load() }
         .confirmationDialog(held.map(readable) ?? "", isPresented: Binding { held != nil } set: { if !$0 { held = nil } }, titleVisibility: .visible) {
             if let held {
@@ -65,7 +67,7 @@ struct PostView: View {
 
     /// One after the other, and what is not there is not missed.
     private func load() async {
-        if await PostPicture.learn(post) { withAnimation(.easeOut(duration: 0.3)) { tint = Tint(Washes.shared[post.id]) } }
+        if await PostPicture.learn(post) { withAnimation(.easeOut(duration: 0.3)) { wash = Washes.shared[post.id] } }
         let site = session.site
         await session.loadFollows()
         if artistPosts == nil, let first = post.artists.first { artistPosts = try? await site.count(of: first) }
@@ -263,7 +265,7 @@ struct CommentsView: View {
 
     var body: some View {
         PanePage {
-            if let problem { Text(problem).font(.footnote).padding() } else if comments == nil { LoadingMark().padding(.top, 30) }
+            if let problem { Text(problem).font(.footnote).padding() } else if comments == nil { WaitingRows(kind: .comment, count: min(4, max(1, post.comments))) }
             ForEach(comments ?? []) { comment in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {

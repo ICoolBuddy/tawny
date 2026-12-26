@@ -45,7 +45,7 @@ final class FeedModel: ObservableObject {
     /// The first pages stay for the whole run, with their place, and are there at the next start.
     private static var kept: [Feed: FeedModel] = [:]
     private static let all = NSHashTable<FeedModel>.weakObjects()
-    static let first: [Feed] = [.subscriptions, .hot, .favourites]
+    private static var first: [Feed] { Lists.shared.feeds }
     private static let folder = URL.cachesDirectory.appending(path: "Feeds", directoryHint: .isDirectory)
     /// A list as it was left.
     private struct Kept: Codable { var posts: [Post], place: Int?, newest: Int?, at: Date }
@@ -66,6 +66,16 @@ final class FeedModel: ObservableObject {
         for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where !names.contains(name) {
             try? FileManager.default.removeItem(at: folder.appending(path: name))
         }
+    }
+
+    /// Not on the main screen any more: its place is not kept.
+    static func forget(_ feed: Feed) {
+        kept[feed] = nil
+        if let file = file(feed) { try? FileManager.default.removeItem(at: file) }
+    }
+
+    private static func file(_ feed: Feed) -> URL? {
+        Session.shared.id.isEmpty ? nil : folder.appending(path: Session.shared.id, directoryHint: .isDirectory).appending(path: "\(feed.key).json")
     }
 
     static func blacklistChanged(_ new: Blacklist) { for model in all.allObjects where model.feed != nil { model.list.hide(by: new) } }
@@ -93,8 +103,8 @@ final class FeedModel: ObservableObject {
     }
 
     private var cache: URL? {
-        guard let feed, let at = Self.first.firstIndex(of: feed), !Session.shared.id.isEmpty else { return nil }
-        return Self.folder.appending(path: Session.shared.id, directoryHint: .isDirectory).appending(path: "\(at).json")
+        guard let feed, Self.first.contains(feed) else { return nil }
+        return Self.file(feed)
     }
 
     /// The newest post when the list was left.
@@ -212,6 +222,7 @@ final class FeedModel: ObservableObject {
                 if !list.isFresh { list.goOn(from: feed.page(afterRemembered: list.all.map(\.id))) }
             }
             store()
+            if only == .all { Lists.shared.learn(feed, page.filter { !Session.shared.blacklist.hides($0) && $0.isAvailable }) }
             state = .idle
             // Everything on it may be hidden by the blacklist.
             if posts.isEmpty, hasMore { await fetchMore(this) }

@@ -75,7 +75,7 @@ struct LibraryView: View {
                     Group {
                         if entry.problem != nil { Image(systemName: "exclamationmark.arrow.circlepath").foregroundStyle(Color.warn) } else if part < 1 { Text("\(Int(part * 100)) %") } else if let seconds = entry.post.duration { Text(clock(seconds)) }
                     }
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(Color.words)
+                    .numerals(11).foregroundStyle(Color.words)
                     .padding(.horizontal, 5).padding(.vertical, 2).background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 6)).padding(4)
                 }
             }

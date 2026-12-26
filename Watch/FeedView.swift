@@ -111,7 +111,7 @@ struct FeedEnd: View {
         VStack(spacing: 6) {
             switch model.state {
             case .loading:
-                if model.posts.isEmpty { WaitingCard(); WaitingCard() } else { LoadingMark(size: 24).padding(.vertical, 16) }
+                if model.posts.isEmpty { WaitingPosts(feed: model.feed, only: model.only) } else { LoadingMark(size: 24).padding(.vertical, 16) }
             case .failed(let text):
                 Image(systemName: model.isOffline ? "wifi.slash" : "exclamationmark.triangle").font(.title3.weight(.semibold)).foregroundStyle(Color.warn).padding(.top, 8)
                 Text(text).font(.footnote).multilineTextAlignment(.center).padding(.bottom, 4)
@@ -166,32 +166,6 @@ struct FeedEnd: View {
     }
 }
 
-/// The shape of a card nothing is known of yet. Brown, never grey.
-private struct WaitingCard: View {
-    @Environment(\.isLuminanceReduced) private var isDimmed
-    @Environment(\.accessibilityReduceMotion) private var isCalm
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Outer.top.shape().fill(LinearGradient(colors: [Color(hex: 0x4A2A12), Color(hex: 0x2A1A24)], startPoint: .topLeading, endPoint: .bottomTrailing)).aspectRatio(1.4, contentMode: .fit)
-                .overlay {
-                    TimelineView(.animation(minimumInterval: 1 / 20, paused: isDimmed || isCalm)) { time in
-                        let part = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
-                        LinearGradient(colors: [.clear, .white.opacity(0.1), .clear], startPoint: .leading, endPoint: .trailing).frame(width: 90).offset(x: isCalm ? 0 : -160 + 320 * part)
-                    }
-                }
-                .clipShape(Outer.top.shape())
-            HStack(spacing: 2) {
-                Outer.bottomLeft.shape().fill(Color.pane).frame(width: 50)
-                Outer.bottomRight.shape().fill(Color.pane)
-            }
-            .frame(height: 48)
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Loading")
-    }
-}
-
 /// A picture with its own colours under it until it is here.
 struct PostPicture: View {
     let post: Post
@@ -205,7 +179,7 @@ struct PostPicture: View {
             if let image = wash ?? Washes.shared.image(post.id) {
                 Image(uiImage: image).resizable().interpolation(.high)
             } else {
-                LinearGradient(colors: [Color(hex: 0x4A2A12), Color(hex: 0x2A1A24)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                Blank()
             }
             RemotePicture(url: url ?? post.still(webp: Pictures.readsWebp), small: post.small(webp: Pictures.readsWebp), pixels: pixels ?? Card.pixels(post), mode: mode)
         }
@@ -227,7 +201,7 @@ struct Card: View {
     let open: () -> Void
     @ObservedObject private var marks = Marks.shared
     @ObservedObject private var library = Library.shared
-    @State private var tint: Tint?
+    @State private var wash: Wash?
     @State private var beats = 0
     @Environment(\.accessibilityReduceMotion) private var isCalm
     @Environment(\.dynamicTypeSize) private var type
@@ -235,12 +209,15 @@ struct Card: View {
     /// The long side in pixels that fills the width. What is cut off at the top and bottom of very long ones still has to be drawn.
     static func pixels(_ post: Post) -> Int { Int(min(1800, 420 * max(1, 1 / max(0.05, post.aspect)))) }
 
+    /// Width by height of the picture's place in a list.
+    static func box(_ aspect: Double) -> CGFloat { CGFloat(min(Look.shared.choices.showsWhole ? 4 : 2, max(0.7, aspect))) }
+
     var body: some View {
         VStack(spacing: 2) {
             Button(action: open) {
                 Color.clear
-                    .aspectRatio(min(2, max(0.7, post.aspect)), contentMode: .fit)
-                    .overlay { PostPicture(post: post) }
+                    .aspectRatio(Self.box(post.aspect), contentMode: .fit)
+                    .overlay { if Look.shared.choices.showsWhole { WholePicture(post: post, box: Self.box(post.aspect)) } else { PostPicture(post: post) } }
                     .clipShape(Outer.top.shape())
                     .overlay(alignment: .bottomTrailing) { Badge(post: post, isSaved: library.entry(post)?.file != nil) }
                     .contentShape(Rectangle())
@@ -255,12 +232,12 @@ struct Card: View {
             view.scaleEffect(isCalm || phase.isIdentity ? 1 : 0.95).opacity(isCalm || phase.isIdentity ? 1 : 0.7)
         }
         .task(id: post.id) {
-            tint = Tint(Washes.shared[post.id])
-            if await PostPicture.learn(post) || tint == .plain { withAnimation(.easeOut(duration: 0.2)) { tint = Tint(Washes.shared[post.id]) } }
+            wash = Washes.shared[post.id]
+            if await PostPicture.learn(post) || wash == nil { withAnimation(.easeOut(duration: 0.2)) { wash = Washes.shared[post.id] } }
         }
     }
 
-    private var colours: Tint { tint ?? Tint(Washes.shared[post.id]) }
+    private var colours: Tint { Tint(wash ?? Washes.shared[post.id]) }
 
     private var foot: some View {
         HStack(spacing: 2) {
@@ -269,7 +246,7 @@ struct Card: View {
                 HStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(post.artists.first.map(readable) ?? "Unknown artist").font(.headline).lineLimit(1).minimumScaleFactor(0.9)
-                        if let says { Text(says).font(.footnote.weight(.semibold)).foregroundStyle(Color.amber).lineLimit(1) } else { numbers }
+                        if let says { Text(says).font(.footnote.weight(.semibold)).foregroundStyle(Color.amber).lineLimit(1) } else if Look.shared.choices.showsNumbers { numbers }
                     }
                     .padding(.leading, 10)
                     Spacer(minLength: 4)
@@ -301,7 +278,7 @@ struct Card: View {
             }
             if let date = post.createdAt { Text(age(of: date, at: Date())).opacity(0.8) }
         }
-        .font(.system(size: 12, weight: .medium).monospacedDigit())
+        .numerals(12, .medium)
         .foregroundStyle(Color.words.opacity(0.74))
         .lineLimit(1)
     }
@@ -311,7 +288,7 @@ struct Card: View {
         return Button { if !on { beats += 1 }; marks.toggleFavourite(post) } label: {
             VStack(spacing: 1) {
                 HeartBeat(isOn: on, beats: beats)
-                Text(short(marks.favourites(post))).font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(on ? Color.heartWords : .words.opacity(0.74)).contentTransition(.numericText())
+                Text(short(marks.favourites(post))).numerals(11).foregroundStyle(on ? Color.heartWords : .words.opacity(0.74)).contentTransition(.numericText())
             }
             .frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
             .pane(.bottomLeft, on ? Color.heartPane : colours.left)
@@ -366,10 +343,10 @@ private struct Badge: View {
                 if post.kind == .gif { Text("GIF") }
                 if let seconds = post.duration, seconds > 0 { Text(clock(seconds)) }
             }
-            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+            .numerals(12)
             .foregroundStyle(Color.words)
             .padding(.horizontal, 7)
-            .frame(height: 20)
+            .frame(minHeight: 20)
             .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 7))
             .padding(6)
             .accessibilityHidden(true)
@@ -406,6 +383,8 @@ struct FeedPage: View {
 struct TitleWords: View {
     let names: [String]
     @ObservedObject var model: FeedModel
+    /// A tap on it shows all pages.
+    var opens = false
     @State private var isSlow = false
 
     var body: some View {
@@ -419,7 +398,9 @@ struct TitleWords: View {
             } else if model.isOffline {
                 Text("\(Image(systemName: "wifi.slash")) Offline").foregroundStyle(Color.warn)
             } else {
-                ForEach(names.indices, id: \.self) { Text(names[$0]).opacity($0 == 0 ? 1 : 0.5) }
+                ForEach(names.indices, id: \.self) { at in
+                    HStack(spacing: 3) { Text(names[at]); if at == 0, opens { PageSign() } }.opacity(at == 0 ? 1 : 0.5)
+                }
             }
         }
         .font(.system(size: 13, weight: .semibold))
@@ -433,6 +414,11 @@ struct TitleWords: View {
             if !Task.isCancelled { isSlow = true }
         }
     }
+}
+
+/// Beside the name of a page of the main screen: a tap there leads anywhere.
+struct PageSign: View {
+    var body: some View { Image(systemName: "chevron.down").font(.system(size: 8, weight: .heavy)).foregroundStyle(Color.amber).accessibilityHidden(true) }
 }
 
 func readable(_ tag: String) -> String { tag.replacingOccurrences(of: "_", with: " ") }

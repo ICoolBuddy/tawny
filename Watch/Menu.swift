@@ -189,7 +189,7 @@ private struct Loaded<Item: Identifiable, Row: View>: View {
             } else if let items {
                 if items.isEmpty { Text(empty).font(.footnote).foregroundStyle(Color.wordsSecond).multilineTextAlignment(.center).padding(10) }
                 ForEach(spots("item", items.map(\.id))) { row(items[$0.at], Outer.row($0.at, of: items.count)) }
-            } else { LoadingMark().padding(.top, 30) }
+            } else { WaitingRows() }
         }
         .buttonStyle(.safe)
         .screenTitle(title)
@@ -259,7 +259,7 @@ struct SearchView: View {
                 if own { Button { add(asTag) } label: { RowLabel(title: readable(asTag), detail: "As it was said").pane(suggestions.isEmpty ? .all : .bottom) } }
             }
             if !tags.isEmpty || only != .all {
-                NavigationLink(value: Route.feed(.search(query), tags.isEmpty ? only.word : tags.map(readable).joined(separator: ", "))) { RowLabel(image: "arrow.right", title: "Show posts", color: .ink, height: 48).foregroundStyle(Color.ink).pane(.all, Color.amber) }
+                NavigationLink(value: Route.feed(.search(query), tags.isEmpty ? only.word : tags.map(readable).joined(separator: ", "))) { RowLabel(image: "arrow.right", title: "Show posts", color: .ink, height: 48, words: .ink).pane(.all, Color.amber) }
                     .simultaneousGesture(TapGesture().onEnded { if !tags.isEmpty { remember(tags.joined(separator: " ")) } })
                     .accessibilityIdentifier("search.go")
                     .padding(.top, 4)

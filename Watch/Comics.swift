@@ -64,7 +64,7 @@ struct ComicsView: View {
                     }
                     .accessibilityIdentifier("comic.\(pool.id)")
                 }
-            } else { LoadingMark().padding(.top, 16) }
+            } else { WaitingRows(kind: .cover) }
         }
         .buttonStyle(.safe)
         .screenTitle("Comics")

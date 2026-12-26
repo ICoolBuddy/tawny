@@ -42,6 +42,7 @@ private struct OptionsView: View {
     let listen: (Opened) -> Void
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var session = Session.shared
+    @ObservedObject private var lists = Lists.shared
     @State private var batch: Batch?
     @State private var asks = false
     @State private var isBusy = false
@@ -64,6 +65,15 @@ private struct OptionsView: View {
                 if let tag {
                     let follows = session.follows?[tag] != nil
                     Button { Task { await session.toggleFollow(tag) } } label: { RowLabel(image: follows ? "bell.fill" : "bell", title: follows ? "Following" : "Follow", detail: readable(tag)).pane() }.disabled(session.follows == nil).padding(.top, 4)
+                }
+                if let feed = model.feed, comic == nil {
+                    let on = lists.timelines.contains(feed)
+                    Button { lists.change { if on { $0.remove(feed.key) } else { $0.add(.init(feed, title)) } } } label: {
+                        RowLabel(image: on ? "rectangle.stack.fill" : "rectangle.stack.badge.plus", title: on ? "On the main screen" : "Put on the main screen", detail: on ? "Tap to take it off" : lists.timelines.isFull ? "Eight lists are the most" : nil).pane()
+                    }
+                    .disabled(on ? lists.timelines.entries.count == 1 : lists.timelines.isFull)
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("options.main")
                 }
                 if let query = model.feed?.savable { SaveSearch(query: query).padding(.top, 4) }
                 if comic != nil {

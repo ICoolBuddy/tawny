@@ -38,7 +38,8 @@ enum Demo {
     private static func clip(_ name: String, _ ext: String) -> String { Bundle.main.url(forResource: name, withExtension: ext)?.absoluteString ?? "file:///missing" }
 
     static let transport: Site.Transport = { request in
-        try await Task.sleep(for: .milliseconds(200))
+        // Slow enough to see what stands there meanwhile.
+        try await Task.sleep(for: .milliseconds(UserDefaults.standard.bool(forKey: "TawnyDemoSlow") ? 9000 : 200))
         let parts = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
         func value(_ name: String) -> String? { parts?.queryItems?.first { $0.name == name }?.value }
         let answer: Any
