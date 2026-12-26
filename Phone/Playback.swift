@@ -5,6 +5,9 @@ import SwiftUI
 import TawnyKit
 import UIKit
 
+/// Files that play must not be cleared away.
+enum Player { @MainActor static var files: Set<String> = [] }
+
 /// The video that is on, on screen or only in the ears. Shared by every page: the large view, the
 /// small player above the tabs, and the lock screen go on with the same one.
 @MainActor
@@ -38,6 +41,8 @@ final class Playback: ObservableObject {
     private var settled = Date.distantPast
     private var interrupted = false
     private var wasPlaying = false
+    /// The saved file on: the library must not clear it away while it plays.
+    private var playingFile: String?
 
     private init() {
         observe()
@@ -71,6 +76,7 @@ final class Playback: ObservableObject {
         state = nil
         picture = nil
         canPiP = false
+        if let playingFile { Player.files.remove(playingFile); self.playingFile = nil }
         let saved = Library.shared.file(for: post)
         let side = UserDefaults.standard.integer(forKey: Prefs.streamSide)
         guard let source = saved ?? post.stream(shortSide: side > 0 ? side : 720)?.url else {
@@ -80,6 +86,7 @@ final class Playback: ObservableObject {
             nowPlaying()
             return
         }
+        if saved != nil { playingFile = source.lastPathComponent; Player.files.insert(source.lastPathComponent) }
         let id = post.id
         let item = AVPlayerItem(url: source)
         state = item.observe(\.status, options: [.new]) { [weak self] item, _ in
@@ -129,6 +136,7 @@ final class Playback: ObservableObject {
         picture = nil
         canPiP = false
         naming?.cancel()
+        if let playingFile { Player.files.remove(playingFile); self.playingFile = nil }
         post = nil
         isPlaying = false
         isLoading = false
