@@ -1,0 +1,31 @@
+name: Warm
+
+# A Mac that stays on while the app is worked on; see scripts/warm.sh. Started by a push to warm/phone or warm/watch.
+on:
+  push:
+    branches: ["warm/*"]
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+# To hand back the results.
+permissions:
+  contents: write
+
+jobs:
+  warm:
+    runs-on: xcode-27
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v6
+      - name: Prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
+          gh release download clips-1 -D Clips
+          brew install --quiet xcodegen
+          cp scripts/warm.sh "$RUNNER_TEMP/warm.sh"
+      - name: Work
+        run: bash "$RUNNER_TEMP/warm.sh" "${GITHUB_REF_NAME#warm/}"
