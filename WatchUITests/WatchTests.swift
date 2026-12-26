@@ -338,7 +338,7 @@ final class WatchTests: XCTestCase {
     /// The crown has to scroll the post one comes to from the large view.
     func testCrownAfterPanel() {
         var told: [String] = []
-        for way in 0..<4 {
+        for way in 0..<5 {
             launch("-panelWay", "\(way)")
             wait("card.200")
             thing("card.200").tap()
@@ -353,18 +353,21 @@ final class WatchTests: XCTestCase {
             sleep(2)
             let artist = thing("artist.north_hill")
             func moves(_ work: () -> Void) -> Bool {
-                let before = artist.frame.minY
+                // Scrolled far away it does not exist any more, and asking for its frame would end the test.
+                func place() -> CGFloat { artist.exists ? artist.frame.minY : -1000 }
+                let before = place()
                 work()
                 sleep(1)
-                return !artist.exists || abs(artist.frame.minY - before) > 5
+                return abs(place() - before) > 5
             }
             let crown = moves { XCUIDevice.shared.rotateDigitalCrown(delta: 0.5) }
-            let finger = moves { app.swipeUp() }
+            let finger = moves { app.swipeUp(velocity: .slow) }
             let after = moves { XCUIDevice.shared.rotateDigitalCrown(delta: -0.5) }
             told.append("way \(way): crown \(crown), finger \(finger), crown after the finger \(after)")
+            print("CROWN " + told.last!)
+            shot("60 way \(way)")
             app.terminate()
         }
-        print("CROWN " + told.joined(separator: "; "))
         XCTAssertFalse(told.contains { $0.contains("crown false") }, told.joined(separator: "; "))
     }
 

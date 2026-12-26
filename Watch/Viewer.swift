@@ -40,8 +40,8 @@ private struct ViewerCover: ViewModifier {
             if panelWay == 1 { Task { try? await Task.sleep(for: .seconds(0.6)); navigator.path.append(next) } } else { navigator.path.append(next) }
         }) { opened in
             if let pictures, !isCalm, panelWay != 2 {
-                Viewer(opened) { next = $0 }.navigationTransition(.zoom(sourceID: opened.post.id, in: pictures))
-            } else { Viewer(opened) { next = $0 } }
+                Viewer(opened) { if panelWay == 4 { navigator.path.append($0) } else { next = $0 } }.navigationTransition(.zoom(sourceID: opened.post.id, in: pictures))
+            } else { Viewer(opened) { if panelWay == 4 { navigator.path.append($0) } else { next = $0 } } }
         }
     }
 }
