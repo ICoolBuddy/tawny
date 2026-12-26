@@ -67,7 +67,7 @@ final class Store: @unchecked Sendable {
         let free = Library.free, total = Int64(UserDefaults.standard.integer(forKey: Prefs.cacheSize))
         let gone = lock.withLock { index.evict(total: total, free: free, pinned: Set(pins.keys)) }
         for name in gone { try? FileManager.default.removeItem(at: folder.appending(path: name)) }
-        if !gone.isEmpty { Log.add("cache: \(gone.count) files cleared away") }
+        if !gone.isEmpty { Task { @MainActor in Log.add("cache: \(gone.count) files cleared away") } }
     }
 
     /// Empty at once; the files themselves go in the background.
