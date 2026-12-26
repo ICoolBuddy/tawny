@@ -63,8 +63,8 @@ private struct OptionsView: View {
                     }
                 }
                 if let tag {
-                    let follows = session.follows?[tag] != nil
-                    Button { Task { await session.toggleFollow(tag) } } label: { RowLabel(image: follows ? "bell.fill" : "bell", title: follows ? "Following" : "Follow", detail: readable(tag)).pane() }.disabled(session.follows == nil).padding(.top, 4)
+                    let follows = session.isFollowed(tag)
+                    Button { session.toggleFollow(tag) } label: { RowLabel(image: follows ? "bell.fill" : "bell", title: follows ? "Following" : "Follow", detail: readable(tag)).pane() }.disabled(session.follows == nil).padding(.top, 4)
                 }
                 if let feed = model.feed, comic == nil {
                     let on = lists.timelines.contains(feed)

@@ -45,7 +45,8 @@ final class PhoneTests: XCTestCase {
         wait("card.200")
         sleep(2)
         shot("101 home")
-        XCTAssertGreaterThanOrEqual(thing("card.200").frame.minY, thing("more").frame.maxY, "the first post lies under the bar")
+        XCTAssertGreaterThanOrEqual(thing("card.200").frame.minY, thing("more").frame.maxY - 1, "the first post lies under the bar")
+        XCTAssertLessThan(thing("card.200").frame.minY, thing("more").frame.maxY + 12, "a gap below the bar")
         XCTAssertEqual(thing("heart.200").label, "Remove favourite")
         thing("heart.200").tap()
         XCTAssertEqual(thing("heart.200").label, "Favourite")
@@ -108,7 +109,7 @@ final class PhoneTests: XCTestCase {
         thing("video.toggle").tap()
         says("video.toggle", "Pause")
         // Two taps on the right side jump forward ten seconds.
-        thing("video.199").coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).doubleTap()
+        thing("video.199").coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.12)).doubleTap()
         XCTAssertTrue(app.staticTexts["+10 s"].waitForExistence(timeout: 3), "no sign of the jump")
         // The wide view, and back upright.
         thing("video.rotate").tap()
@@ -118,23 +119,102 @@ final class PhoneTests: XCTestCase {
         thing("video.rotate").tap()
         says("video.rotate", "Wide view")
         sleep(1)
-        // Closing leaves the small player above the tabs; it opens the video again.
+        // Closed: the video is over, nothing goes on above the tabs.
         thing("viewer.close").tap()
         gone("viewer")
-        wait("mini.player")
-        sleep(1)
-        shot("144 small player")
-        thing("mini.toggle").tap()
-        says("mini.toggle", "Play")
-        thing("mini.player").tap()
+        sleep(2)
+        XCTAssertFalse(thing("mini.player").exists, "it goes on behind the list")
+        shot("144 the list again")
+    }
+
+    /// Videos in the list: they begin by themselves, one switch for the sound, the same video large and back again.
+    func testPlaysInTheList() {
+        launch()
+        wait("card.200")
+        for _ in 0..<6 where thing("card.199").value as? String != "Playing" { app.swipeUp(velocity: .slow); sleep(3) }
+        XCTAssertEqual(thing("card.199").value as? String, "Playing", "it does not begin by itself")
+        shot("171 plays in the list")
+        XCTAssertEqual(thing("sound.199").label, "Sound on")
+        thing("sound.199").tap()
+        says("sound.199", "Sound off")
+        thing("card.199").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
         wait("viewer")
-        says("video.toggle", "Play")
-        sleep(1)
-        shot("145 video again")
-        // Paused: closing takes the small player with it.
+        says("video.toggle", "Pause")
+        XCTAssertEqual(thing("video.mute").label, "Sound off", "the switch is not the same one")
+        sleep(2)
+        XCTAssertEqual(thing("video.199").value as? String, "Shown", "the large view shows only the still picture")
+        shot("172 the same one large")
+        XCTAssertEqual(thing("video.199").frame.midX, app.frame.midX, accuracy: 2, "another post stands where the video should be: \(thing("video.199").frame)")
         thing("viewer.close").tap()
         gone("viewer")
-        gone("mini.player")
+        sleep(3)
+        XCTAssertEqual(thing("card.199").value as? String, "Playing", "it does not go on in the list")
+        shot("173 back in the list")
+        for _ in 0..<3 { app.swipeUp() }
+        sleep(2)
+        let card = thing("card.199")
+        XCTAssertFalse(card.exists && card.value as? String == "Playing", "it goes on out of sight")
+        shot("174 further down, without the bar")
+    }
+
+    func testWall() {
+        launch()
+        wait("card.200")
+        thing("more").tap()
+        XCTAssertTrue(app.buttons["Wall"].waitForExistence(timeout: 5), "no wall to choose")
+        app.buttons["Wall"].tap()
+        wait("tile.200")
+        sleep(2)
+        shot("181 the wall")
+        thing("tile.200").tap()
+        wait("viewer")
+        thing("viewer.close").tap()
+        gone("viewer")
+        app.pinch(withScale: 2, velocity: 2)
+        wait("card.200")
+    }
+
+    func testControlsVanish() {
+        launch("-TawnyDemoVanish", "YES")
+        wait("card.200")
+        thing("card.200").tap()
+        wait("viewer")
+        sleep(5)
+        XCTAssertTrue(thing("heart.200").exists, "a picture keeps its buttons")
+        app.swipeLeft()
+        wait("video.199")
+        gone("video.toggle")
+        sleep(1)
+        shot("146 the controls have gone")
+        thing("video.199").tap()
+        wait("video.toggle", 5)
+        gone("video.toggle")
+        // The next post begins with them.
+        app.swipeRight()
+        wait("heart.200", 5)
+    }
+
+    func testFollowing() {
+        // The site takes nine seconds for every change here.
+        launch("-TawnyDemoSlowWrites", "YES")
+        wait("open.200")
+        thing("open.200").tap()
+        wait("post")
+        let bell = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'bell.'")).firstMatch
+        XCTAssertTrue(bell.waitForExistence(timeout: 10), "no bell")
+        for _ in 0..<10 where !bell.isEnabled { sleep(1) }
+        let before = bell.label, start = Date()
+        bell.tap()
+        while bell.label == before, Date().timeIntervalSince(start) < 12 { usleep(200_000) }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 7, "the bell waits for the site")
+        // At once back again, while the first change is still on its way: no error.
+        bell.tap()
+        let again = Date()
+        while bell.label != before, Date().timeIntervalSince(again) < 7 { usleep(200_000) }
+        XCTAssertEqual(bell.label, before)
+        sleep(12)
+        XCTAssertEqual(bell.label, before, "it did not stay")
+        shot("115 followed and stopped")
     }
 
     func testListen() {
@@ -165,7 +245,7 @@ final class PhoneTests: XCTestCase {
         wait("viewer")
         says("video.toggle", "Pause")
         shot("154 the picture again")
-        thing("viewer.more").tap()
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'more.'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Sound only"].waitForExistence(timeout: 5), "no way back to the sound")
         app.buttons["Sound only"].tap()
         wait("listen.toggle")
@@ -180,6 +260,20 @@ final class PhoneTests: XCTestCase {
         wait("saved.198")
         sleep(2)
         shot("161 library")
+        // Where one was; a second tap leads to the top.
+        tab("Home")
+        sleep(1)
+        tab("Home")
+        sleep(2)
+        reach("save.199")
+        let saved = thing("save.199")
+        for _ in 0..<20 where saved.label != "Saved" { sleep(1) }
+        saved.tap()
+        // The simulator has no decoder for VP9: the check has to notice that and take the site's copy. The iPhone keeps the original.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'copy (no'")).firstMatch.waitForExistence(timeout: 5), "it says: \(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'on the iPhone'")).firstMatch.label)")
+        shot("164 which copy")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        tab("Library")
         thing("library.choose").tap()
         wait("library.remove")
         XCTAssertFalse(thing("library.remove").isEnabled, "nothing is chosen yet")
@@ -205,6 +299,37 @@ final class PhoneTests: XCTestCase {
         app.buttons["Remove"].firstMatch.tap()
         gone(away)
         wait(left)
+    }
+
+    /// Two of three saved posts go to a Watch that is played by the demo; then one is taken off again.
+    func testToTheWatch() {
+        launch()
+        for id in ["save.200", "save.198"] { wait("card.200"); reach(id); thing(id).tap() }
+        tab("Library")
+        wait("saved.198")
+        thing("library.choose").tap()
+        wait("library.toWatch")
+        thing("saved.200").tap()
+        sleep(1)
+        thing("library.toWatch").tap()
+        wait("library.watch")
+        sleep(2)
+        shot("191 the library and the Watch")
+        thing("library.watch").tap()
+        wait("sent.200")
+        XCTAssertFalse(thing("sent.198").exists, "more was sent than chosen")
+        thing("watch.sendAll").tap()
+        XCTAssertTrue(app.buttons["Send"].firstMatch.waitForExistence(timeout: 5), "it does not ask")
+        app.buttons["Send"].firstMatch.tap()
+        wait("sent.198")
+        sleep(2)
+        shot("192 on their way")
+        for _ in 0..<12 where !thing("sent.198").label.contains("On the Watch") { sleep(1) }
+        XCTAssertTrue(thing("sent.198").label.contains("On the Watch"), thing("sent.198").label)
+        shot("193 on the Watch")
+        thing("sent.remove.200").tap()
+        gone("sent.200")
+        wait("sent.198")
     }
 
     func testOtherTabs() {

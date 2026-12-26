@@ -1,11 +1,11 @@
 import Foundation
 
 extension Post {
-    /// For a list: a still picture as wide as the Watch, never a whole GIF or a huge original for it.
-    public func still(webp: Bool) -> URL? {
+    /// For a list: a still picture as wide as the screen, never a whole GIF or a huge original for it.
+    public func still(webp: Bool, for appetite: Appetite = .watch) -> URL? {
         let small = preview?.address(webp: webp)
-        // Wide ones are large enough already.
-        if let preview, preview.width >= 400, small != nil { return small }
+        // Wide ones are large enough already, on the Watch.
+        if let preview, preview.width >= appetite.enough, small != nil { return small }
         // Without a version for screens the site puts the original there: for a GIF that is up to 20 MB for one picture.
         if hasSample == false, kind == .gif || size > 1_500_000 { return small ?? sample?.address(webp: webp) }
         return sample?.address(webp: webp) ?? small ?? (kind == .picture ? original.url : nil)
@@ -19,13 +19,35 @@ extension Post.Picture {
     public func address(webp wanted: Bool) -> URL? { wanted ? webp ?? url : url }
 }
 
+/// How much a device loads before it is looked at. The Watch has little memory and a thin connection; the iPhone has neither.
+public struct Appetite: Sendable {
+    /// Width from which the preview of a post fills the screen.
+    public var enough: Int
+    /// Posts ahead: small and large pictures, when saving, on a fast connection, on another.
+    var small: (Int, Int, Int), large: (Int, Int, Int)
+    /// Behind, and large ones that come last.
+    var behind: Int, largeBehind: Int, later: Int
+    /// Posts a second from which nobody looks at them.
+    public var flick: Double
+    /// Bytes a second that count as fast.
+    var fast: Double
+    /// Posts left when the next page is asked for: fast, else.
+    var left: (Int, Int)
+    public var slots: Int, largeSlots: Int
+    /// Drawn before they are seen: small, large.
+    public var drawnSmall: Int, drawnLarge: Int
+
+    public static let watch = Appetite(enough: 400, small: (3, 10, 6), large: (0, 3, 1), behind: 1, largeBehind: 0, later: 5, flick: 2, fast: 100_000, left: (12, 20), slots: 6, largeSlots: 3, drawnSmall: 3, drawnLarge: 2)
+    public static let phone = Appetite(enough: .max, small: (6, 30, 15), large: (1, 8, 4), behind: 10, largeBehind: 3, later: 8, flick: 4, fast: 500_000, left: (40, 40), slots: 12, largeSlots: 6, drawnSmall: 10, drawnLarge: 5)
+}
+
 /// How the connection is. Unknown counts as slow: the Watch often goes through the iPhone's Bluetooth, and no app can see that.
 public struct LinkState: Equatable, Sendable {
     public var bytesPerSecond: Double?
     /// Low Power Mode or Low Data Mode.
     public var isSaving: Bool
     public init(bytesPerSecond: Double? = nil, isSaving: Bool = false) { self.bytesPerSecond = bytesPerSecond; self.isSaving = isSaving }
-    public var isFast: Bool { !isSaving && (bytesPerSecond ?? 0) >= 100_000 }
+    public func isFast(_ appetite: Appetite = .watch) -> Bool { !isSaving && (bytesPerSecond ?? 0) >= appetite.fast }
 }
 
 /// Learns the speed from what was really loaded, and forgets it after two minutes: people walk around.
@@ -79,10 +101,11 @@ public struct Want: Equatable, Sendable {
 
 public enum LoadPlan {
     /// What to load before it is on screen, the most urgent first. The posts on screen ask for themselves.
-    public static func ahead(_ posts: [Post], _ scroll: ScrollMeter, _ link: LinkState, webp: Bool) -> [Want] {
+    public static func ahead(_ posts: [Post], _ scroll: ScrollMeter, _ link: LinkState, webp: Bool, _ appetite: Appetite = .watch) -> [Want] {
         guard let visible = scroll.visible, !posts.isEmpty else { return [] }
-        let flicks = scroll.speed > 2
-        let small = link.isSaving ? 3 : link.isFast ? 10 : 6, large = link.isSaving || flicks ? 0 : link.isFast ? 3 : 1
+        let flicks = scroll.speed > appetite.flick, isFast = link.isFast(appetite)
+        let small = link.isSaving ? appetite.small.0 : isFast ? appetite.small.1 : appetite.small.2
+        let large = flicks ? 0 : link.isSaving ? appetite.large.0 : isFast ? appetite.large.1 : appetite.large.2
         // While it flies, what comes first is over before it is loaded.
         let skip = flicks ? min(8, Int(scroll.speed)) : 0
         func at(_ distance: Int) -> Post? {
@@ -92,17 +115,20 @@ public enum LoadPlan {
         var wants: [Want] = [], seen: Set<URL> = []
         func want(_ url: URL?, _ rank: Want.Rank) { if let url, seen.insert(url).inserted { wants.append(Want(url, rank)) } }
         for distance in 1...small { want(at(distance + skip)?.small(webp: webp), .aheadSmall) }
-        if large > 0 { for distance in 1...large { want(at(distance)?.still(webp: webp), .aheadLarge) } }
+        if large > 0 { for distance in 1...large { want(at(distance)?.still(webp: webp, for: appetite), .aheadLarge) } }
         // Turning round is common.
-        if !link.isSaving { want(at(-(visible.count))?.small(webp: webp), .later) }
-        if link.isFast, !flicks { for distance in (large + 1)...(large + 5) { want(at(distance)?.still(webp: webp), .later) } }
+        if !link.isSaving {
+            for distance in 0..<appetite.behind { want(at(-(visible.count + distance))?.small(webp: webp), .later) }
+            if !flicks { for distance in 0..<appetite.largeBehind { want(at(-(visible.count + distance))?.still(webp: webp, for: appetite), .later) } }
+        }
+        if isFast, !flicks { for distance in (large + 1)...(large + appetite.later) { want(at(distance)?.still(webp: webp, for: appetite), .later) } }
         return wants
     }
 
     /// Time to ask the site for the next page.
-    public static func needsMore(_ count: Int, _ scroll: ScrollMeter, _ link: LinkState) -> Bool {
+    public static func needsMore(_ count: Int, _ scroll: ScrollMeter, _ link: LinkState, _ appetite: Appetite = .watch) -> Bool {
         guard let visible = scroll.visible else { return false }
-        return count - 1 - visible.upperBound < max(link.isFast ? 12 : 20, Int(scroll.speed * 4))
+        return count - 1 - visible.upperBound < max(link.isFast(appetite) ? appetite.left.0 : appetite.left.1, Int(scroll.speed * 4))
     }
 }
 

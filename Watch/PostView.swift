@@ -59,7 +59,7 @@ struct PostView: View {
         .task { await load() }
         .confirmationDialog(held.map(readable) ?? "", isPresented: Binding { held != nil } set: { if !$0 { held = nil } }, titleVisibility: .visible) {
             if let held {
-                if session.follows != nil { Button(session.follows?[held] != nil ? "Stop following" : "Follow") { Task { await session.toggleFollow(held) } } }
+                if session.follows != nil { Button(session.isFollowed(held) ? "Stop following" : "Follow") { session.toggleFollow(held) } }
                 Button("Hide on this Watch", role: .destructive) { session.hide(held) }
             }
         }
@@ -78,7 +78,7 @@ struct PostView: View {
     }
 
     private func artist(_ name: String) -> some View {
-        let follows = session.follows?[name] != nil
+        let follows = session.isFollowed(name)
         return HStack(spacing: 2) {
             NavigationLink(value: Route.feed(.search(name), readable(name))) {
                 HStack(spacing: 8) {
@@ -95,7 +95,7 @@ struct PostView: View {
                 .pane([], tint.left)
             }
             .accessibilityIdentifier("artist.\(name)")
-            Button { Task { await session.toggleFollow(name) } } label: {
+            Button { session.toggleFollow(name) } label: {
                 Image(systemName: follows ? "bell.fill" : "bell").font(.system(size: 17, weight: .semibold)).foregroundStyle(follows ? Color.amber : .words)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 46).frame(minHeight: 44, maxHeight: .infinity)
@@ -142,7 +142,7 @@ struct PostView: View {
                 Flow {
                     ForEach(few ? Array(all.prefix(12)) : all, id: \.self) { tag in
                         NavigationLink(value: Route.feed(.search(tag), readable(tag))) { TagChip(name: tag, kind: kind) }
-                            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in SwipeGuard.hold(); Haptics.play(.click); held = tag })
+                            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in SwipeGuard.hold(); held = tag })
                     }
                     if few {
                         Button { allGeneral = true } label: { Text("+ \(all.count - 12)").font(.footnote.weight(.semibold)).foregroundStyle(Color.amber).padding(.horizontal, 11).frame(height: 36).background(Color.pane, in: RoundedRectangle(cornerRadius: 9)) }

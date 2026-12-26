@@ -80,7 +80,7 @@ struct SearchView: View {
         }
     }
 
-    private func add(_ tag: String) { if !tag.isEmpty, !tags.contains(tag) { withAnimation(.snappy) { tags.append(tag) } }; text = ""; Haptics.play(.click) }
+    private func add(_ tag: String) { if !tag.isEmpty, !tags.contains(tag) { withAnimation(.snappy) { tags.append(tag) } }; text = "" }
 
     private func go() {
         let words = (tags + without.map { "-\($0)" }).joined(separator: " ")
@@ -106,7 +106,7 @@ struct YouView: View {
                         Portrait(name: session.name, size: 54)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(session.name).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
-                            Text([session.account?.favorite_count.map { "\(short($0)) favourites" }, session.follows.map { "\($0.count) followed" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(Color.wordsSecond)
+                            Text([session.account?.favorite_count.map { "\(short($0)) favourites" }, session.follows.map { _ in "\(session.followedTags.count) followed" }].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(Color.wordsSecond)
                         }
                         Spacer(minLength: 0)
                     }
@@ -143,7 +143,7 @@ struct YouView: View {
 }
 
 struct StorageView: View {
-    @AppStorage(Prefs.cacheSize) private var limit = 500_000_000
+    @AppStorage(Prefs.cacheSize) private var limit = Prefs.firstCacheSize
     @ObservedObject private var library = Library.shared
     @State private var cached: Int64 = 0
 
@@ -153,10 +153,15 @@ struct StorageView: View {
             RowLabel(image: "arrow.down.to.line", title: "Saved", value: megabytes(library.bytes)).pane(.top)
             RowLabel(image: "eye", title: "Seen posts", value: megabytes(cached), color: Look.shared.colours.mark[2]).pane([])
             RowLabel(image: "iphone", title: "Free", value: megabytes(Library.free), color: .wordsThird).pane(.bottom)
+            let old = library.withoutOriginal
+            if !old.isEmpty {
+                Button { library.getOriginals() } label: { RowLabel(image: "sparkles.tv", title: "Get the originals", detail: "\(old.count == 1 ? "1 saved video is" : "\(old.count) saved videos are") the site's smaller copy", value: megabytes(old.reduce(0) { $0 + Int64($1.post.size) }), color: .amber).pane() }
+                    .accessibilityIdentifier("storage.originals").padding(.top, 8)
+            }
             SectionName("Keep seen posts, at most")
             Choice(options: Store.sizes.map { (Int($0), $0 >= 1_000_000_000 ? "\($0 / 1_000_000_000) GB" : "\($0 / 1_000_000) MB") }, value: $limit)
             Text("What you have not looked at for the longest time goes first. Saved posts are never touched.").font(.footnote).foregroundStyle(Color.wordsSecond).padding(14)
-            Button { Pictures.shared.clear(); cached = 0; Haptics.play(.success) } label: { RowLabel(image: "trash", title: "Clear seen posts", color: .down).pane() }.disabled(cached == 0)
+            Button { Pictures.shared.clear(); cached = 0 } label: { RowLabel(image: "trash", title: "Clear seen posts", color: .down).pane() }.disabled(cached == 0)
         }
         .buttonStyle(.safe).screenTitle("Storage")
         .onAppear { cached = Store.shared.bytes }
@@ -167,7 +172,7 @@ struct StorageView: View {
 struct FollowingView: View {
     @ObservedObject private var session = Session.shared
     var body: some View {
-        let tags = (session.follows ?? [:]).keys.sorted()
+        let tags = session.followedTags
         PanePage {
             if session.follows == nil { WaitingRows(count: 8) } else if tags.isEmpty { Text("Open a post and tap the bell beside the artist.").foregroundStyle(Color.wordsSecond).padding(30) }
             ForEach(spots("tag", tags)) { spot in NavigationLink(value: Route.feed(.search(tags[spot.at]), readable(tags[spot.at]))) { RowLabel(title: readable(tags[spot.at]), leads: true).pane(Outer.row(spot.at, of: tags.count)) } }

@@ -92,10 +92,55 @@ final class SiteTests: XCTestCase {
         try await site.setFavourite(false, post: 5)
         try await site.vote(-1, post: 5)
         try await site.vote(0, post: 5)
-        try await site.subscribe(to: "a+b")
+        _ = try await site.follow("a+b", true, known: [:])
         let sent = recorder.requests.map { "\($0.httpMethod!) \($0.url!.path)\($0.url!.query.map { "?" + $0 } ?? "") \(String(decoding: $0.httpBody ?? Data(), as: UTF8.self))" }
         XCTAssertEqual(sent, ["POST /favorites.json post_id=5", "DELETE /favorites/5.json ", "POST /posts/5/votes.json?score=-1&no_unvote=true ", "DELETE /posts/5/votes.json ",
-                              "POST /tag_subscriptions.json tag_name=a%2Bb"])
+                              "POST /tag_subscriptions.json tag_name=a%2Bb", "GET /tag_subscriptions.json "])
+    }
+
+    func testFollowing() async throws {
+        let (new, asked) = site(("{\"added\":[{\"id\":7,\"tag_name\":\"a\"}],\"skipped\":[]}", 200))
+        let after = try await new.follow("a", true, known: ["b": 1])
+        XCTAssertEqual(after, ["a": 7, "b": 1])
+        XCTAssertEqual(asked.requests.count, 1)
+        // "200", but it was not done.
+        let (full, _) = site(("{\"added\":[],\"skipped\":[{\"name\":\"a\",\"reason\":\"over the limit of 500\"}]}", 200))
+        do { _ = try await full.follow("a", true, known: [:]); XCTFail("followed") } catch { XCTAssertEqual(error as? SiteError, .refused("Not followed: over the limit of 500.")) }
+        // Followed on another device already: that is what was wanted, and its number is asked for.
+        let (twice, _) = site(("{\"added\":[],\"skipped\":[{\"name\":\"a\",\"reason\":\"already subscribed\"}]}", 200), ("[{\"id\":9,\"tag_name\":\"a\"}]", 200))
+        let known = try await twice.follow("a", true, known: [:])
+        XCTAssertEqual(known, ["a": 9])
+    }
+
+    func testStopFollowing() async throws {
+        let (plain, asked) = site(("", 204))
+        let after = try await plain.follow("a", false, known: ["a": 7, "b": 1])
+        XCTAssertEqual(after, ["b": 1])
+        XCTAssertEqual(asked.requests.map { "\($0.httpMethod!) \($0.url!.path)" }, ["DELETE /tag_subscriptions/7.json"])
+        // Stopped already, by a second tap or on the other device: no error.
+        let (gone, _) = site(("", 404), ("[{\"id\":1,\"tag_name\":\"b\"}]", 200))
+        let left = try await gone.follow("a", false, known: ["a": 7, "b": 1])
+        XCTAssertEqual(left, ["b": 1])
+        // Stopped and followed again elsewhere: it has a new number, and that one goes.
+        let (moved, tried) = site(("", 404), ("[{\"id\":12,\"tag_name\":\"a\"}]", 200), ("", 204))
+        let none = try await moved.follow("a", false, known: ["a": 7])
+        XCTAssertEqual(none, [:])
+        XCTAssertEqual(tried.requests.last?.url?.path, "/tag_subscriptions/12.json")
+        // A real refusal is told.
+        let (no, _) = site(("{\"reason\":\"Access Denied\"}", 403))
+        do { _ = try await no.follow("a", false, known: ["a": 7]); XCTFail("stopped") } catch { XCTAssertEqual(error as? SiteError, .refused("Access Denied")) }
+    }
+
+    func testOriginalsTheIPhoneCanShow() async throws {
+        let (site, _) = site(("[\(onePost)]", 200))
+        var post = try await site.posts(.newest).posts[0]
+        XCTAssertTrue(post.hasPlayableOriginal)
+        post.originalVideo?.codec = "av01.0.00M.08"
+        XCTAssertTrue(post.hasPlayableOriginal)
+        post.originalVideo?.codec = "vp8"
+        XCTAssertFalse(post.hasPlayableOriginal)
+        post.originalVideo = nil
+        XCTAssertFalse(post.hasPlayableOriginal)
     }
 
     func testSavingASearch() async throws {
