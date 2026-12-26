@@ -22,6 +22,10 @@ final class PhoneTests: XCTestCase {
     private func thing(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
     private func wait(_ id: String, _ seconds: Double = 15, line: UInt = #line) { XCTAssertTrue(thing(id).waitForExistence(timeout: seconds), "\(id) did not appear", line: line) }
     private func gone(_ id: String, line: UInt = #line) { XCTAssertTrue(thing(id).waitForNonExistence(timeout: 8), "\(id) is still there", line: line) }
+    private func says(_ id: String, _ label: String, line: UInt = #line) {
+        let met = expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: thing(id))
+        wait(for: [met], timeout: 10, line: line)
+    }
     private func tab(_ name: String) { app.tabBars.buttons[name].firstMatch.tap() }
     private func back() { app.navigationBars.buttons.firstMatch.tap() }
 
@@ -79,6 +83,52 @@ final class PhoneTests: XCTestCase {
         wait("post")
         sleep(2)
         shot("114 tall post")
+    }
+
+    func testVideo() {
+        launch()
+        wait("card.200")
+        thing("card.200").tap()
+        wait("viewer")
+        app.swipeLeft()
+        wait("video.199")
+        wait("video.toggle")
+        says("video.toggle", "Pause")
+        sleep(1)
+        shot("141 video")
+        thing("video.toggle").tap()
+        says("video.toggle", "Play")
+        shot("142 video, paused")
+        thing("video.toggle").tap()
+        says("video.toggle", "Pause")
+        // Two taps on the right side jump forward ten seconds.
+        thing("video.199").coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).doubleTap()
+        XCTAssertTrue(app.staticTexts["+10 s"].waitForExistence(timeout: 3), "no sign of the jump")
+        // The wide view, and back upright.
+        thing("video.rotate").tap()
+        says("video.rotate", "Portrait")
+        sleep(1)
+        shot("143 video, wide")
+        thing("video.rotate").tap()
+        says("video.rotate", "Wide view")
+        sleep(1)
+        // Closing leaves the small player above the tabs; it opens the video again.
+        thing("viewer.close").tap()
+        gone("viewer")
+        wait("mini.player")
+        sleep(1)
+        shot("144 small player")
+        thing("mini.toggle").tap()
+        says("mini.toggle", "Play")
+        thing("mini.player").tap()
+        wait("viewer")
+        says("video.toggle", "Play")
+        sleep(1)
+        shot("145 video again")
+        // Paused: closing takes the small player with it.
+        thing("viewer.close").tap()
+        gone("viewer")
+        gone("mini.player")
     }
 
     func testOtherTabs() {

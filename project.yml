@@ -34,7 +34,9 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # Sound goes on with the wrist down or the screen locked; the picture only enters Picture in Picture when asked.
+        UIBackgroundModes: [audio]
         NSFaceIDUsageDescription: Keeps Tawny closed to others.
         # The Watch's playback log can be read from a computer.
         UIFileSharingEnabled: true

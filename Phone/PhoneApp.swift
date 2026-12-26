@@ -23,6 +23,9 @@ final class Delegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
         Task { @MainActor in await Courier.shared.wake(); Log.keep(); completionHandler() }
     }
+
+    /// Upright everywhere; the video alone may turn (see `Orientation`).
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask { Orientation.allowed }
 }
 
 final class SceneDelegate: NSObject, UIWindowSceneDelegate {
@@ -57,30 +60,58 @@ final class Navigator: ObservableObject { @Published var path: [Route] = [] }
 
 struct Root: View {
     @ObservedObject private var session = Session.shared
+    @StateObject private var home = Navigator()
+    @StateObject private var library = Navigator()
+    @StateObject private var you = Navigator()
+    @StateObject private var search = Navigator()
     @State private var tab = "home"
     /// Home was tapped while it was there already.
     @State private var again = 0
+    /// The large view opened again from the small player above the tabs.
+    @State private var opened: Opened?
+    @State private var next: Route?
+
+    /// The tab that is open: where the post is pushed after the large view closes.
+    private var active: Navigator {
+        switch tab {
+        case "library": return library
+        case "you": return you
+        case "search": return search
+        default: return home
+        }
+    }
 
     var body: some View {
         if session.isReady {
             TabView(selection: Binding { tab } set: { if $0 == tab { again += 1 }; tab = $0 }) {
-                Tab("Home", systemImage: "house.fill", value: "home") { Stack { HomeView(again: again) } }
-                Tab("Library", systemImage: "square.stack.fill", value: "library") { Stack { LibraryView() } }
-                Tab("You", systemImage: "person.fill", value: "you") { Stack { YouView() } }
-                Tab("Search", systemImage: "magnifyingglass", value: "search", role: .search) { Stack { SearchView() } }
+                Tab("Home", systemImage: "house.fill", value: "home") { Stack(navigator: home) { HomeView(again: again) } }
+                Tab("Library", systemImage: "square.stack.fill", value: "library") { Stack(navigator: library) { LibraryView() } }
+                Tab("You", systemImage: "person.fill", value: "you") { Stack(navigator: you) { YouView() } }
+                Tab("Search", systemImage: "magnifyingglass", value: "search", role: .search) { Stack(navigator: search) { SearchView() } }
             }
             .tint(.amber)
             .tabBarMinimizeBehavior(.onScrollDown)
+            .tabViewBottomAccessory { MiniPlayer { showPlayer() } }
             // Another account: nothing of the last one stays open.
             .id(session.name)
             .overlay(alignment: .top) { Notice() }
+            .fullScreenCover(item: $opened, onDismiss: { if let next { self.next = nil; active.path.append(next) } }) { one in
+                Viewer(one) { route in next = route; opened = nil }
+            }
         } else { NavigationStack { SignInView(isFirst: true) }.tint(.amber) }
+    }
+
+    /// Back to the video that goes on in the small player.
+    private func showPlayer() {
+        guard let post = Playback.shared.post else { return }
+        let list = Playback.shared.list ?? FeedModel(feed: nil)
+        opened = Opened(post: post, list: list)
     }
 }
 
 /// One tab with its own way back.
 private struct Stack<Content: View>: View {
-    @StateObject private var navigator = Navigator()
+    @ObservedObject var navigator: Navigator
     @ViewBuilder let content: Content
 
     var body: some View {
