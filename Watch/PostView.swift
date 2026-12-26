@@ -1,15 +1,6 @@
 import SwiftUI
 import TawnyKit
 
-/// Trial: what on this page takes the crown away from it. 1: without the strips of pictures. 2: strips that take no focus. 3: strips that do not scroll. 4: no colour behind the page. 5: a fixed row of three.
-var crownWay: Int {
-    #if DEBUG
-    UserDefaults.standard.integer(forKey: "crownWay")
-    #else
-    0
-    #endif
-}
-
 /// Everything about one post. What one does with it is on the first screen; the rest follows below.
 struct PostView: View {
     let post: Post
@@ -51,7 +42,7 @@ struct PostView: View {
                     ActionPanes(post: post)
                 }
                 around
-                if crownWay != 1 { MoreLike(post: post) }
+                MoreLike(post: post)
                 tags
                 about
             }
@@ -60,7 +51,7 @@ struct PostView: View {
         .buttonStyle(.safe)
         .accessibilityIdentifier("post")
         .screenTitle("Post")
-        .containerBackground(LinearGradient(colors: [crownWay == 4 ? .black : tint.left, .black], startPoint: .top, endPoint: .bottom), for: .navigation)
+        .containerBackground(LinearGradient(colors: [tint.left, .black], startPoint: .top, endPoint: .bottom), for: .navigation)
         .viewer($opened, from: pictures)
         .onAppear { hasOpened = true; tint = Tint(Washes.shared[post.id]) }
         .task { await load() }
@@ -229,8 +220,8 @@ private struct MoreLike: View {
     private func load() async {
         let site = Session.shared.site, blacklist = Session.shared.blacklist
         func ask(_ feed: Feed) async -> [Post] {
-            let answer = (try? await site.posts(feed, page: nil, limit: 14))?.posts ?? []
-            return Array(answer.filter { $0.id != post.id && $0.isAvailable && !blacklist.hides($0) }.prefix(10))
+            let answer = (try? await site.posts(feed, page: nil, limit: 8))?.posts ?? []
+            return Array(answer.filter { $0.id != post.id && $0.isAvailable && !blacklist.hides($0) }.prefix(3))
         }
         if let artist = post.artists.first { byArtist = await ask(.search(artist)) }
         if Task.isCancelled { return }
@@ -249,29 +240,19 @@ private struct MoreLike: View {
     private func row(_ title: String, _ posts: [Post], _ feed: Feed, _ name: String) -> some View {
         VStack(spacing: 4) {
             SectionName(title)
-            switch crownWay {
-            case 2: strip(posts, feed, name).focusable(false)
-            case 3: strip(posts, feed, name).scrollDisabled(true)
-            case 5: HStack(spacing: 2) { few(Array(posts.prefix(3)), feed, name) }
-            default: strip(posts, feed, name)
+            // No sideways scroll view: one on a page takes the crown away from the whole page (measured in the simulator).
+            HStack(spacing: 2) {
+                ForEach(posts.prefix(3).indices, id: \.self) { at in
+                    NavigationLink(value: Route.post(posts[at])) {
+                        Color.clear.frame(maxWidth: .infinity).frame(height: 58).overlay { PostPicture(post: posts[at], pixels: 150) }.clipShape((at == 0 ? Outer.left : []).shape())
+                    }
+                    .accessibilityLabel(posts[at].kind == .video ? "Video" : "Picture")
+                    .accessibilityIdentifier("more.\(posts[at].id)")
+                }
+                NavigationLink(value: Route.feed(feed, name)) { Text("All").font(.footnote.weight(.semibold)).foregroundStyle(Color.amber).frame(width: 44, height: 58).pane(.right) }
             }
         }
         .transition(.opacity)
-    }
-
-    private func strip(_ posts: [Post], _ feed: Feed, _ name: String) -> some View {
-        ScrollView(.horizontal) { HStack(spacing: 2) { few(posts, feed, name, width: 62) } }.scrollIndicators(.hidden)
-    }
-
-    @ViewBuilder private func few(_ posts: [Post], _ feed: Feed, _ name: String, width: CGFloat? = nil) -> some View {
-        ForEach(posts.indices, id: \.self) { at in
-            NavigationLink(value: Route.post(posts[at])) {
-                Color.clear.frame(width: width, height: 58).frame(maxWidth: width == nil ? .infinity : nil).overlay { PostPicture(post: posts[at], pixels: 150) }.clipShape((at == 0 ? Outer.left : []).shape())
-            }
-            .accessibilityLabel(posts[at].kind == .video ? "Video" : "Picture")
-            .accessibilityIdentifier("more.\(posts[at].id)")
-        }
-        NavigationLink(value: Route.feed(feed, name)) { Text("All").font(.footnote.weight(.semibold)).foregroundStyle(Color.amber).frame(width: width == nil ? 44 : 52, height: 58).pane(.right) }
     }
 }
 

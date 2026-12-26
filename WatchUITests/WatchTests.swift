@@ -352,11 +352,11 @@ final class WatchTests: XCTestCase {
         }
     }
 
-    /// The crown has to scroll a post, opened from the list and from the large view. Trial of what takes it away; see `crownWay`.
+    /// The crown has to scroll a post, opened from the list and from the large view. A sideways scroll view on the page takes it away.
     func testCrownAfterPanel() {
         var told: [String] = []
-        for (way, isHeld) in [(0, false), (1, false), (2, false), (3, false), (4, false), (5, false), (1, true), (5, true)] {
-            launch("-crownWay", "\(way)")
+        for isHeld in [false, true] {
+            launch()
             wait("card.200")
             if isHeld {
                 thing("card.200").tap()
@@ -380,8 +380,10 @@ final class WatchTests: XCTestCase {
             let before = place()
             XCUIDevice.shared.rotateDigitalCrown(delta: 0.5)
             sleep(1)
-            told.append("way \(way)\(isHeld ? " held" : ""): \(abs(place() - before) > 5)")
-            print("CROWN " + told.last!)
+            told.append("\(isHeld ? "from the large view" : "from the list"): \(abs(place() - before) > 5)")
+            if !isHeld {
+                for number in 57...60 { shot("\(number) post, going down"); XCUIDevice.shared.rotateDigitalCrown(delta: 0.5); sleep(1) }
+            }
             app.terminate()
         }
         XCTAssertFalse(told.contains { $0.contains("false") }, told.joined(separator: "; "))
