@@ -227,6 +227,8 @@ final class Lookahead {
     func see(_ ids: [Int], in model: FeedModel) {
         guard ids != seen, !ids.isEmpty else { return }
         seen = ids
+        // In the order of the list, whatever order they are told in.
+        if let first = model.posts.first(where: { ids.contains($0.id) }) { model.place = first.id }
         let places = Dictionary(model.posts.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         scroll.see(ids.compactMap { places[$0] }, at: Date())
         plan(model)
@@ -255,7 +257,7 @@ final class Lookahead {
             let next = scroll.isForward ? Array(posts.dropFirst(visible.upperBound + 1).prefix(3)) : posts.prefix(visible.lowerBound).suffix(3).reversed()
             for post in next {
                 if Task.isCancelled { return }
-                if let small = post.small(webp: Pictures.readsWebp) { _ = try? await Pictures.shared.image(small, Pictures.smallPixels, .aheadSmall) }
+                if let small = post.small(webp: Pictures.readsWebp) { if let image = try? await Pictures.shared.image(small, Pictures.smallPixels, .aheadSmall) { Washes.shared.learn(post.id, image) } }
             }
             for post in next.prefix(link.isFast ? 2 : 1) where !link.isSaving {
                 if Task.isCancelled { return }

@@ -33,7 +33,7 @@ final class WatchTests: XCTestCase {
 
     /// An entry of the menu, wherever it is.
     private func choose(_ name: String, line: UInt = #line) {
-        let entry = app.staticTexts[name].firstMatch
+        let entry = thing("menu.\(name)")
         for _ in 0..<12 where !(entry.exists && entry.isHittable) { XCUIDevice.shared.rotateDigitalCrown(delta: 0.3) }
         XCTAssertTrue(entry.isHittable, "\(name) is not in the menu", line: line)
         entry.tap()
@@ -104,8 +104,19 @@ final class WatchTests: XCTestCase {
         thing("action.Download").tap()
         wait("action.Saved", 30)
         shot("8 post, saved")
-        let sound = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Saved with the original sound'")).firstMatch
-        XCTAssertTrue(sound.waitForExistence(timeout: 30), "the original sound was not put in")
+        // The sound of the original is put under it a moment later; the question behind "Saved" tells.
+        var hasSound = false
+        for _ in 0..<8 where !hasSound {
+            sleep(3)
+            thing("action.Saved").tap()
+            sleep(1)
+            hasSound = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'with the original sound'")).firstMatch.exists
+            if hasSound { shot("8 post, what is saved") }
+            let cancel = app.buttons["Cancel"].firstMatch
+            if cancel.exists { cancel.tap() } else { app.navigationBars.buttons.firstMatch.tap() }
+            sleep(1)
+        }
+        XCTAssertTrue(hasSound, "the original sound was not put in")
         XCUIDevice.shared.rotateDigitalCrown(delta: 1.5)
         sleep(1)
         shot("9 post, tags")
@@ -131,7 +142,7 @@ final class WatchTests: XCTestCase {
         wait("card.200")
         app.swipeRight()
         wait("menu")
-        for (name, number) in [("Search", 13), ("Favourites", 30), ("Popular", 14), ("Saved searches", 15), ("Followed tags", 16), ("Settings", 17)] {
+        for (name, number) in [("Search", 13), ("Favourites", 30), ("Playlists", 36), ("Popular", 14), ("Saved searches", 15), ("Followed tags", 16), ("Settings", 17)] {
             choose(name)
             sleep(2)
             shot("\(number) \(name.lowercased())")
@@ -224,7 +235,7 @@ final class WatchTests: XCTestCase {
         wait("mark.7")
         sleep(1)
         shot("27 comics, continue")
-        XCTAssertTrue(app.staticTexts["Page \(place)"].exists, "the place is not kept")
+        XCTAssertTrue(thing("mark.7").label.contains("page \(place)"), "the place is not kept: \(thing("mark.7").label)")
         thing("mark.7").tap()
         waitForPage { $0 == place }
         sleep(1)
@@ -235,8 +246,93 @@ final class WatchTests: XCTestCase {
         wait("menu")
         choose("Downloads")
         wait("comic.7")
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '30 pages'")).firstMatch.waitForExistence(timeout: 40), "not all pages were saved")
+        for _ in 0..<40 where !thing("comic.7").label.contains("30 pages,") { sleep(1) }
+        XCTAssertTrue(thing("comic.7").label.contains("30 pages,"), "not all pages were saved: \(thing("comic.7").label)")
         shot("29 saved comic")
+    }
+
+    /// Saves videos, makes a playlist of two, plays only its sound, puts it in another order.
+    func testPlaylists() {
+        launch()
+        wait("card.200")
+        thing("more").tap()
+        reach("save.25")
+        thing("save.25").tap()
+        XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 15), "it does not ask")
+        app.buttons["Save"].firstMatch.tap()
+        gone("options")
+        app.swipeRight()
+        wait("menu")
+        choose("Playlists")
+        wait("playlists.new")
+        // The videos have to be here first.
+        sleep(12)
+        thing("playlists.new").tap()
+        wait("pick.199")
+        thing("pick.199").tap()
+        reach("pick.196")
+        thing("pick.196").tap()
+        sleep(1)
+        shot("40 choosing videos")
+        thing("pick.done").tap()
+        wait("playlist.1")
+        sleep(1)
+        shot("41 playlists")
+        XCUIDevice.shared.rotateDigitalCrown(delta: 1)
+        sleep(1)
+        shot("42 playlists that fill themselves")
+        XCUIDevice.shared.rotateDigitalCrown(delta: -2)
+        thing("playlist.1").tap()
+        wait("playlist.play")
+        sleep(1)
+        shot("43 a playlist")
+        reach("playlist.order")
+        thing("playlist.order").tap()
+        reach("video.199")
+        thing("video.199").tap()
+        sleep(1)
+        shot("44 picked up")
+        reach("video.196")
+        thing("video.196").tap()
+        XCUIDevice.shared.rotateDigitalCrown(delta: -3)
+        reach("video.196")
+        XCTAssertLessThan(thing("video.196").frame.minY, thing("video.199").exists ? thing("video.199").frame.minY : 1000, "the order did not change")
+        XCUIDevice.shared.rotateDigitalCrown(delta: -3)
+        reach("playlist.play")
+        thing("playlist.play").tap()
+        wait("video.on", 25)
+        app.swipeDown()
+        gone("viewer")
+        wait("playlist.play")
+        shot("45 a playlist, left")
+    }
+
+    /// What can be done from the large view, and the way from there to the post.
+    func testPanel() {
+        launch()
+        wait("card.200")
+        thing("card.200").tap()
+        wait("photo")
+        sleep(1)
+        thing("photo").press(forDuration: 0.9)
+        wait("panel")
+        sleep(1)
+        shot("50 held")
+        thing("action.Vote up").tap()
+        sleep(1)
+        shot("51 held, voted")
+        XCTAssertTrue(thing("action.Vote up").isSelected, "the vote does not show")
+        reach("panel.open")
+        thing("panel.open").tap()
+        gone("viewer")
+        wait("post")
+        sleep(2)
+        shot("52 post, voted")
+        for number in 53...56 {
+            XCUIDevice.shared.rotateDigitalCrown(delta: 1)
+            sleep(1)
+            shot("\(number) post, further down")
+        }
     }
 
     /// From the middle of the screen, not only from its edge; a movement up and down stays scrolling.
@@ -281,11 +377,34 @@ final class WatchTests: XCTestCase {
         wait("account.second_demo")
         sleep(1)
         shot("33 accounts")
-        thing("account.second_demo").tap()
-        gone("account.second_demo")
+        app.navigationBars.buttons.firstMatch.tap()
+        wait("account.other")
+        thing("account.other").tap()
+        wait("switched", 3)
+        shot("35 switched")
+        gone("switched")
+        wait("card.200")
+        app.swipeRight()
         wait("account")
-        XCTAssertTrue(app.staticTexts["second_demo"].firstMatch.waitForExistence(timeout: 10), "the other account is not on")
+        XCTAssertTrue(thing("account").label.contains("second_demo"), "the other account is not on: \(thing("account").label)")
+        sleep(1)
         shot("34 the other account")
+    }
+
+    func testStorageAndMenu() {
+        launch()
+        wait("card.200")
+        app.swipeRight()
+        wait("menu")
+        XCUIDevice.shared.rotateDigitalCrown(delta: 1)
+        sleep(1)
+        shot("37 menu, further down")
+        choose("Settings")
+        wait("settings.storage")
+        thing("settings.storage").tap()
+        wait("storage.clear")
+        sleep(1)
+        shot("38 storage")
     }
 
     func testNothingIsShownWithTheWristDown() {

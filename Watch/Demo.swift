@@ -27,7 +27,7 @@ enum Demo {
                               "variants": ["mp4": ["codec": "avc1.640028", "width": 1920, "height": 1080, "size": 900_000, "url": clip("h264-1080p30-aac", "mp4")]]]
         }
         return ["id": id, "created_at": "2026-12-20T10:00:00.000-05:00", "files": files, "rating": "s", "pools": id % 3 == 0 ? [7] : [], "description": "", "sources": [],
-                "stats": ["score": ["total": 40 + id % 90], "fav_count": 20 + id % 50, "is_favorited": id % 5 == 0, "vote": 0, "comment_count": id % 4],
+                "stats": ["score": ["total": 40 + id % 90, "up": 44 + id % 90, "down": -4], "fav_count": 20 + id % 50, "is_favorited": id % 5 == 0, "vote": 0, "comment_count": id % 4],
                 "flags": ["deleted": false], "relationships": ["parent_id": NSNull(), "children": []],
                 "tags": ["artist": [artists[id % artists.count]], "species": ["red_fox"], "general": ["hills", "evening_sky", "outside"], "meta": isVideo ? ["sound", "animated"] : ["digital_media"]]]
     }
@@ -48,6 +48,8 @@ enum Demo {
         case "/pools.json", "/pools/7.json":
             let pool: [String: Any] = ["id": 7, "name": "A_Walk_in_the_Hills", "post_ids": comic, "post_count": comic.count]
             answer = parts?.path == "/pools.json" ? [pool] : pool
+        case "/posts.json" where value("tags")?.hasPrefix("id:") == true:
+            answer = (value("tags") ?? "").dropFirst(3).split(separator: ",").compactMap { Int($0) }.filter { (100...200).contains($0) }.map(post)
         case "/posts.json", "/popular.json", "/favorites.json":
             let page = value("page") ?? "1", number = Int(page) ?? 1, count = 24
             let first = page.hasPrefix("b") ? (Int(page.dropFirst()) ?? 0) - 1 : 200 - (number - 1) * count - (value("tags") == "order:hot" ? 2 : 0)
@@ -56,6 +58,8 @@ enum Demo {
         case "/saved_searches.json": answer = [["id": 1, "name": "Landscapes", "query": "hills", "new_count": 3], ["id": 2, "name": "Evening", "query": "evening_sky", "new_count": 0]] as [[String: Any]]
         case "/tag_subscriptions.json": answer = [["id": 1, "tag_name": "north_hill"], ["id": 2, "tag_name": "red_fox"]] as [[String: Any]]
         case "/tags/autocomplete.json": answer = [["id": 1, "name": "red_fox", "post_count": 72295], ["id": 2, "name": "red_sky", "post_count": 1840]] as [[String: Any]]
+        case "/tags.json": answer = [["name": (value("search[name_matches]") ?? ""), "post_count": 214]] as [[String: Any]]
+        case _ where parts?.path.hasSuffix("/similar/tags.json") == true: answer = ["results": (150..<158).map { ["post_id": $0] }] as [String: Any]
         case "/comments.json": answer = [["id": 1, "creator_name": "first_visitor", "body": "The light in this one is lovely.", "score": 4]] as [[String: Any]]
         default: return (Data(), 404)
         }

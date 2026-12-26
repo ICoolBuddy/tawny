@@ -9,9 +9,17 @@ public struct FeedList: Sendable {
     /// Left out by the blacklist.
     public private(set) var hidden = 0
     /// All that came, also the hidden ones: another blacklist can then be applied without asking again.
-    private var all: [Post] = []
+    public private(set) var all: [Post] = []
     private var known: Set<Int> = []
     private var blacklist: Blacklist
+    /// Only these are shown; the others count neither as hidden nor as loaded.
+    public private(set) var only = Only.all
+
+    private func shows(_ post: Post) -> Bool { !blacklist.hides(post) && only.shows(post) }
+    private mutating func sieve() {
+        posts = all.filter(shows)
+        hidden = all.filter(blacklist.hides).count
+    }
 
     public init(blacklist: Blacklist = Blacklist("")) { self.blacklist = blacklist }
 
@@ -34,10 +42,10 @@ public struct FeedList: Sendable {
     @discardableResult
     public mutating func append(_ page: [Post], next: Feed.Page?) -> Int {
         guard isFresh else { return 0 }
-        let new = page.filter { $0.isAvailable && known.insert($0.id).inserted }, seen = new.filter { !blacklist.hides($0) }
+        let new = page.filter { $0.isAvailable && known.insert($0.id).inserted }, seen = new.filter(shows)
         all += new
         posts += seen
-        hidden += new.count - seen.count
+        hidden += new.filter(blacklist.hides).count
         self.next = next
         return seen.count
     }
@@ -45,12 +53,24 @@ public struct FeedList: Sendable {
     public mutating func hide(by new: Blacklist) {
         guard new != blacklist else { return }
         blacklist = new
-        posts = all.filter { !new.hides($0) }
-        hidden = all.count - posts.count
+        sieve()
+    }
+
+    public mutating func show(only new: Only) {
+        guard new != only else { return }
+        only = new
+        sieve()
+    }
+
+    /// For a list that is here whole.
+    public mutating func mix(first: Int? = nil) {
+        all.shuffle()
+        if let at = all.firstIndex(where: { $0.id == first }) { all.swapAt(0, at) }
+        sieve()
     }
 
     /// How many of these would be new here, and visible.
-    public func countNew(in page: [Post]) -> Int { page.filter { $0.isAvailable && !known.contains($0.id) && !blacklist.hides($0) }.count }
+    public func countNew(in page: [Post]) -> Int { page.filter { $0.isAvailable && !known.contains($0.id) && shows($0) }.count }
 
     public mutating func change(_ id: Int, _ change: (inout Post) -> Void) {
         if let at = all.firstIndex(where: { $0.id == id }) { change(&all[at]) }
@@ -60,8 +80,7 @@ public struct FeedList: Sendable {
     private mutating func take(_ page: [Post]) {
         known = []
         all = page.filter { $0.isAvailable && known.insert($0.id).inserted }
-        posts = all.filter { !blacklist.hides($0) }
-        hidden = all.count - posts.count
+        sieve()
     }
 }
 

@@ -60,6 +60,12 @@ public struct Suggestion: Decodable, Identifiable, Sendable, Hashable {
     public var id: Int
     public var name: String
     public var post_count: Int?
+    public var category: Int?
+
+    /// The category in words, as posts have it.
+    public var kind: String {
+        [0: "general", 1: "artist", 2: "contributor", 3: "copyright", 4: "character", 5: "species", 6: "invalid", 7: "meta", 8: "lore"][category ?? 0] ?? "general"
+    }
 }
 
 public struct Comment: Decodable, Identifiable, Sendable, Hashable {
@@ -153,6 +159,23 @@ public struct Site: Sendable {
     public func pools(named text: String = "") async throws -> [Pool] {
         let words = text.split(whereSeparator: \.isWhitespace).joined(separator: "_")
         return try list(await get("/pools.json", [("limit", "40"), ("search[category]", "series")] + (words.isEmpty ? [] : [("search[name_matches]", "*\(words)*")])))
+    }
+
+    /// Which posts the site finds alike; often none for new ones.
+    public func similar(to post: Int) async throws -> [Int] {
+        struct Answer: Decodable { struct Result: Decodable { var post_id: Int }; var results: [Result] }
+        return try decode(Answer.self, await get("/posts/\(post)/similar/tags.json")).results.map(\.post_id).filter { $0 != post }
+    }
+
+    public func pools(_ ids: [Int]) async throws -> [Pool] {
+        try list(await get("/pools.json", [("search[id]", ids.map(String.init).joined(separator: ",")), ("limit", "100")]))
+    }
+
+    /// How many posts have it, and its category.
+    public func count(of tag: String) async throws -> Int? {
+        struct Tag: Decodable { var name: String; var post_count: Int }
+        let tags: [Tag] = try list(await get("/tags.json", [("search[name_matches]", tag)]))
+        return tags.first { $0.name == tag }?.post_count
     }
 
     public func comments(on post: Int) async throws -> [Comment] {

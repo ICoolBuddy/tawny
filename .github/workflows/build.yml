@@ -127,9 +127,10 @@ jobs:
       matrix:
         include:
           - { part: look, tests: "testTimelineAndPictures testNothingIsShownWithTheWristDown testSignedOut testPullToRefresh" }
-          - { part: play, tests: "testVideo testPostAndDownload" }
+          - { part: play, tests: "testVideo testPostAndDownload testStorageAndMenu" }
           - { part: menu, tests: "testOtherScreens testSaveAListAndListen" }
           - { part: comic, tests: "testComic testSwipeBack testAccounts" }
+          - { part: lists, tests: "testPlaylists testPanel" }
     steps:
       - uses: actions/download-artifact@v6
         with:

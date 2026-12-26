@@ -50,6 +50,16 @@ public enum Feed: Hashable, Codable, Sendable {
         return !tags.split(separator: " ").contains { $0.hasPrefix("order:") }
     }
 
+    /// What follows a list that was remembered from last time. The same posts may come again, they are known by their numbers.
+    public func page(afterRemembered ids: [Int], limit: Int = 40) -> Page? {
+        guard !ids.isEmpty else { return nil }
+        if case .popular = self { return nil }
+        return isByNumber ? ids.min().map(Page.before) : .number(max(1, ids.count / limit) + 1)
+    }
+
+    /// The newest is on top, so there is a border between seen and new.
+    public var isByDate: Bool { isByNumber }
+
     /// Nil at the end. `received` is what the site sent, before anything was hidden.
     public func page(after page: Page?, received: [Int], limit: Int) -> Page? {
         guard !received.isEmpty else { return nil }

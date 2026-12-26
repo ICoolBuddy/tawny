@@ -273,7 +273,7 @@ final class Library: ObservableObject {
     }
 
     /// One tap on the wrist for the last file, not one for each of fifty.
-    private func tellIfDone() { if shelf.pending == nil { WKInterfaceDevice.current().play(.success) } }
+    private func tellIfDone() { if shelf.pending == nil { Haptics.play(.success) } }
 
     /// Puts the original's sound under the picture that is here already. When that is not possible, the site's sound stays.
     private func improve(_ original: URL, _ entry: Entry) async {

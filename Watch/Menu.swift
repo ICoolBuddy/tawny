@@ -1,259 +1,311 @@
 import SwiftUI
 import TawnyKit
 
+/// Who is on, what was going on, and where to go.
 struct MenuView: View {
     @ObservedObject private var library = Library.shared
     @ObservedObject private var session = Session.shared
+    @State private var opened: Opened?
+    @State private var isMixing = false
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        List {
-            NavigationLink(value: Route.accounts) {
-                HStack(spacing: 8) {
-                    Image(systemName: "person.crop.circle.fill").font(.title2).foregroundStyle(.tint)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(session.account?.name ?? session.name).lineLimit(1)
-                        if let count = session.account?.favorite_count { Text("\(count) favourites").font(.caption2).foregroundStyle(.secondary) }
-                    }
-                }
-            }
-            .accessibilityIdentifier("account")
-            item("Search", "magnifyingglass", .search)
-            item("Downloads", "arrow.down.circle", .library, library.isEmpty ? nil : "\(library.shelf.alone.count + library.shelf.comics.count)")
-            item("Favourites", "heart", .feed(.favourites, "Favourites"))
-            item("Comics", "book", .comics)
-            item("Newest", "clock", .feed(.newest, "Newest"))
-            item("Popular", "flame", .popular)
-            item("Saved searches", "bookmark", .saved)
-            item("Followed tags", "bell", .following)
-            item("Upvoted", "hand.thumbsup", .feed(.upvoted, "Upvoted"))
-            item("Settings", "gearshape", .settings)
+        PanePage {
+            account
+            goOn
+            pair(NavigationLink(value: Route.library) { tile("Downloads", "arrow.down.to.line", library.isEmpty ? nil : library.shelf.alone.count, .topLeft) }.accessibilityIdentifier("menu.Downloads"),
+                 NavigationLink(value: Route.playlists) { tile("Playlists", "play.square.stack", library.shelf.playlists.isEmpty ? nil : library.shelf.playlists.count, .topRight) }.accessibilityIdentifier("menu.Playlists"))
+                .padding(.top, 4)
+            pair(NavigationLink(value: Route.comics) { tile("Comics", "book.closed", library.shelf.comics.isEmpty ? nil : library.shelf.comics.count, .bottomLeft) }.accessibilityIdentifier("menu.Comics"),
+                 Button { mix() } label: { tile("Shuffle", "shuffle", nil, .bottomRight) }.disabled(isMixing).accessibilityIdentifier("menu.Shuffle"))
+            SectionName("Look around")
+            pair(NavigationLink(value: Route.popular) { tile("Popular", "flame", nil, .topLeft) }.accessibilityIdentifier("menu.Popular"),
+                 NavigationLink(value: Route.feed(.newest, "Newest")) { tile("Newest", "clock", nil, .topRight) }.accessibilityIdentifier("menu.Newest"))
+            link("Saved searches", "bookmark", .saved, [])
+            link("Followed tags", "bell", .following, .bottom, session.follows.map { "\($0.count)" })
+            SectionName("Yours")
+            pair(NavigationLink(value: Route.feed(.favourites, "Favourites")) { tile("Favourites", "heart", nil, .topLeft) }.accessibilityIdentifier("menu.Favourites"),
+                 NavigationLink(value: Route.feed(.upvoted, "Upvoted")) { tile("Upvoted", "arrowshape.up", nil, .topRight) }.accessibilityIdentifier("menu.Upvoted"))
+            link("Settings", "gearshape", .settings, .bottom)
         }
+        .buttonStyle(.safe)
         .accessibilityIdentifier("menu")
+        .viewer($opened)
     }
 
-    private func item(_ title: String, _ image: String, _ route: Route, _ count: String? = nil) -> some View {
-        NavigationLink(value: route) {
-            HStack {
-                Label(title, systemImage: image)
-                if let count { Spacer(); Text(count).foregroundStyle(.secondary) }
+    // MARK: Account
+
+    private var account: some View {
+        let other = session.names.first { $0 != session.name }
+        return HStack(spacing: 2) {
+            NavigationLink(value: Route.accounts) {
+                HStack(spacing: 8) {
+                    Portrait(name: session.name)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(session.name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                        HStack(spacing: 7) {
+                            if let count = session.account?.favorite_count { small("heart", short(count)) }
+                            if let count = session.follows?.count { small("bell", "\(count)") }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Color.words)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .pane(.left)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("account")
+            if let other {
+                Button { session.turnOn(other) } label: {
+                    Portrait(name: other, size: 28)
+                        .overlay(alignment: .bottomTrailing) { Image(systemName: "arrow.left.arrow.right").font(.system(size: 8, weight: .heavy)).foregroundStyle(Color.words).frame(width: 16, height: 16).background(.black, in: Circle()).offset(x: 6, y: 5) }
+                        .frame(width: 48).frame(minHeight: 52, maxHeight: .infinity)
+                        .pane(.right)
+                }
+                .accessibilityLabel("Switch to \(other)")
+                .accessibilityIdentifier("account.other")
+            } else {
+                NavigationLink(value: Route.accounts) { Image(systemName: "plus").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.amber).frame(width: 48).frame(minHeight: 52, maxHeight: .infinity).pane(.right) }
+                    .accessibilityLabel("Add an account")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .task { await session.loadFollows() }
+    }
+
+    private func small(_ image: String, _ text: String) -> some View {
+        HStack(spacing: 3) { Image(systemName: image).font(.system(size: 10, weight: .semibold)); Text(text) }.font(.footnote.monospacedDigit()).foregroundStyle(Color.wordsSecond)
+    }
+
+    // MARK: Go on
+
+    @ViewBuilder private var goOn: some View {
+        if let last = GoOn.get() {
+            switch last.kind {
+            case .playlist:
+                if let list = library.shelf.playlist(last.id), let id = list.post, let at = list.posts.firstIndex(of: id), let post = library.shelf.items[id]?.post {
+                    Button { opened = Opened(PlayContext.of(list)) } label: {
+                        goOnRow(list.name, "Go on, \(at + 1) of \(list.posts.count)", post: post, url: nil) {
+                            Parts(lengths: library.posts(list.posts).map { max(1, $0.duration ?? 1) }, at: at, part: min(1, list.second / max(1, post.duration ?? 1)), height: 4)
+                        }
+                    }
+                    .accessibilityIdentifier("menu.goOn")
+                }
+            case .comic:
+                if let mark = Comics.shared.mark(last.id), mark.page < mark.pages {
+                    NavigationLink(value: Route.comic(mark.id)) {
+                        goOnRow(mark.title, "Go on, page \(mark.page) of \(mark.pages)", post: nil, url: mark.picture) { Parts(lengths: [1], at: 0, part: Double(mark.page) / Double(max(1, mark.pages)), height: 4) }
+                    }
+                    .accessibilityIdentifier("menu.goOn")
+                }
+            }
+        }
+    }
+
+    private func goOnRow(_ title: String, _ detail: String, post: Post?, url: URL?, @ViewBuilder _ bar: () -> some View) -> some View {
+        HStack(spacing: 8) {
+            Color.paneHigh.frame(width: 50, height: 52).overlay { if let post { SavedPicture(post: post, pixels: 130) } else { RemotePicture(url: url, pixels: 130) } }.clipShape(Outer.left.shape())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(detail).font(.footnote).foregroundStyle(Color.wordsSecond).lineLimit(1).minimumScaleFactor(0.8)
+                bar()
+            }
+            Image(systemName: "play.fill").font(.system(size: 17, weight: .bold)).foregroundStyle(Color.amber).padding(.trailing, 10)
+        }
+        .foregroundStyle(Color.words)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .pane()
+        .padding(.top, 2)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Panes
+
+    @ViewBuilder private func pair(_ left: some View, _ right: some View) -> some View {
+        if type.isAccessibilitySize { VStack(spacing: 2) { left; right } } else { HStack(spacing: 2) { left; right } }
+    }
+
+    private func tile(_ title: String, _ image: String, _ count: Int?, _ outer: Outer) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Image(systemName: image).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.amber).frame(height: 19)
+                Spacer(minLength: 0)
+                if let count { Text("\(count)").font(.footnote.monospacedDigit()).foregroundStyle(Color.wordsSecond) }
+            }
+            Text(title).font(.body.weight(.semibold)).foregroundStyle(Color.words).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, 11).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+        .pane(outer)
+    }
+
+    private func link(_ title: String, _ image: String, _ route: Route, _ outer: Outer, _ value: String? = nil) -> some View {
+        NavigationLink(value: route) { RowLabel(image: image, title: title, value: value).pane(outer) }.accessibilityIdentifier("menu.\(title)")
+    }
+
+    /// Anything of the favourites, in no order.
+    private func mix() {
+        guard let feed = Feed.favourites.shuffled(for: session.name) else { return }
+        isMixing = true
+        Task {
+            defer { isMixing = false }
+            let model = FeedModel(feed: feed)
+            await model.open()
+            if let first = model.posts.first { opened = Opened(post: first, list: model) } else { session.notice = model.isOffline ? "No connection." : "No favourites to shuffle yet." }
         }
     }
 }
 
 struct PopularView: View {
     var body: some View {
-        List(Feed.Scale.allCases, id: \.self) { scale in
-            let title = ["day": "Today", "week": "This week", "month": "This month"][scale.rawValue] ?? ""
-            NavigationLink(title, value: Route.feed(.popular(scale), title))
+        PanePage {
+            ForEach(Feed.Scale.allCases.indices, id: \.self) { at in
+                let scale = Feed.Scale.allCases[at], title = ["day": "Today", "week": "This week", "month": "This month"][scale.rawValue] ?? ""
+                NavigationLink(value: Route.feed(.popular(scale), title)) { RowLabel(image: ["sun.max", "calendar.day.timeline.left", "calendar"][at % 3], title: title, height: 52).pane(Outer.row(at, of: Feed.Scale.allCases.count)) }
+            }
         }
-        .navigationTitle("Popular")
+        .buttonStyle(.safe)
+        .screenTitle("Popular")
     }
 }
 
-/// Loads something once and shows it as a list.
+/// Loads something once and shows it as a block of rows.
 private struct Loaded<Item: Identifiable, Row: View>: View {
     let title: String
     let empty: String
     let load: () async throws -> [Item]
-    @ViewBuilder let row: (Item) -> Row
+    @ViewBuilder let row: (Item, Outer) -> Row
     @State private var items: [Item]?
     @State private var problem: String?
+    @State private var attempt = 0
 
     var body: some View {
-        List {
-            if let problem { Text(problem).font(.footnote) } else if let items {
-                if items.isEmpty { Text(empty).font(.footnote).foregroundStyle(.secondary) }
-                ForEach(items) { row($0) }
-            } else { ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear) }
+        PanePage {
+            if let problem {
+                Text(problem).font(.footnote).multilineTextAlignment(.center).padding(10)
+                Button { attempt += 1 } label: { RowLabel(image: "arrow.clockwise", title: "Try Again").pane() }
+            } else if let items {
+                if items.isEmpty { Text(empty).font(.footnote).foregroundStyle(Color.wordsSecond).multilineTextAlignment(.center).padding(10) }
+                ForEach(items.indices, id: \.self) { row(items[$0], Outer.row($0, of: items.count)) }
+            } else { LoadingMark().padding(.top, 30) }
         }
-        .navigationTitle(title)
-        .task { do { items = try await load(); problem = nil } catch { if !Task.isCancelled { problem = explain(error) } } }
+        .buttonStyle(.safe)
+        .screenTitle(title)
+        .task(id: attempt) { problem = nil; do { items = try await load() } catch { if !Task.isCancelled { problem = explain(error) } } }
     }
 }
 
 struct SavedView: View {
     var body: some View {
-        Loaded(title: "Saved", empty: "Searches you save on the site appear here.", load: { try await Session.shared.site.savedSearches() }) { search in
+        Loaded(title: "Saved", empty: "Searches you save on the site appear here.", load: { try await Session.shared.site.savedSearches() }) { search, outer in
             let name = [search.name, search.query].compactMap { $0 }.first { !$0.isEmpty } ?? "Search"
-            NavigationLink(value: Route.feed(.saved(search.id), readable(name))) {
-                HStack {
-                    Text(readable(name)).lineLimit(2)
-                    if let new = search.new_count, new > 0 { Spacer(); Text("\(new) new").foregroundStyle(.tint) }
-                }
-            }
+            NavigationLink(value: Route.feed(.saved(search.id), readable(name))) { RowLabel(title: readable(name), value: (search.new_count ?? 0) > 0 ? "\(search.new_count ?? 0)" : nil, isNew: true).pane(outer) }
         }
     }
 }
 
 struct FollowingView: View {
     var body: some View {
-        Loaded(title: "Followed", empty: "Open a tag and tap the bell to follow it.", load: { try await Session.shared.site.subscriptions() }) { entry in
+        Loaded(title: "Followed", empty: "Open a post and tap the bell beside the artist.", load: { try await Session.shared.site.subscriptions() }) { entry, outer in
             let tag = entry.tag_name ?? ""
-            NavigationLink(readable(tag), value: Route.feed(.search(tag), readable(tag)))
+            NavigationLink(value: Route.feed(.search(tag), readable(tag))) { RowLabel(title: readable(tag)).pane(outer) }
         }
     }
 }
 
+// MARK: Search
+
 struct SearchView: View {
     @State private var recent: [String] = []
+    /// What is searched so far; every spoken or tapped tag is added.
+    @State private var tags: [String] = []
     @State private var text = ""
+    @State private var only = Only.all
     @State private var suggestions: [Suggestion] = []
 
     /// Spoken words are most likely one tag.
     private var asTag: String { text.lowercased().split(separator: " ").joined(separator: "_") }
+    private var query: String { (tags + [["pictures": "-type:webm -type:mp4", "video": "type:webm", "sound": "type:webm sound"][only.rawValue] ?? ""]).filter { !$0.isEmpty }.joined(separator: " ") }
 
     var body: some View {
-        List {
-            TextFieldLink(prompt: Text("Tags")) { Label(text.isEmpty ? "Search" : text, systemImage: "magnifyingglass") } onSubmit: { text = $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            if text.isEmpty {
-                if !recent.isEmpty { Section("Recent") { ForEach(recent, id: \.self) { link($0) } } }
-            } else {
-                Section {
-                    ForEach(suggestions) { link($0.name, $0.post_count) }
-                    if !suggestions.contains(where: { $0.name == asTag }) { link(asTag) }
-                    if text.contains(" ") { link(text.lowercased()) }
+        PanePage {
+            HStack(spacing: 2) {
+                TextFieldLink(prompt: Text("Tag")) {
+                    RowLabel(image: tags.isEmpty ? "magnifyingglass" : "plus", title: tags.isEmpty ? "Search" : "Another tag", height: 48).pane()
+                } onSubmit: { text = $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .accessibilityIdentifier("search.field")
+            }
+            if !tags.isEmpty {
+                Flow {
+                    ForEach(tags, id: \.self) { tag in
+                        Button { withAnimation(.snappy(duration: 0.2)) { tags.removeAll { $0 == tag } } } label: {
+                            HStack(spacing: 5) { Text(readable(tag)).lineLimit(1); Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }.font(.footnote.weight(.semibold)).foregroundStyle(Color.ink)
+                                .padding(.horizontal, 10).frame(height: 36).background(Color.amber, in: RoundedRectangle(cornerRadius: 9))
+                        }
+                        .accessibilityLabel("Remove \(readable(tag))")
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            if !text.isEmpty {
+                SectionName("Which one?")
+                let own = !suggestions.contains { $0.name == asTag }
+                ForEach(suggestions.indices, id: \.self) { at in
+                    Button { add(suggestions[at].name) } label: { suggestion(suggestions[at]).pane(Outer.row(at, of: suggestions.count + (own ? 1 : 0))) }.accessibilityIdentifier("suggestion.\(suggestions[at].name)")
+                }
+                if own { Button { add(asTag) } label: { RowLabel(title: readable(asTag), detail: "As it was said").pane(suggestions.isEmpty ? .all : .bottom) } }
+            }
+            if !tags.isEmpty || only != .all {
+                NavigationLink(value: Route.feed(.search(query), tags.isEmpty ? only.word : tags.map(readable).joined(separator: ", "))) { RowLabel(image: "arrow.right", title: "Show posts", color: .ink, height: 48).foregroundStyle(Color.ink).pane(.all, Color.amber) }
+                    .simultaneousGesture(TapGesture().onEnded { if !tags.isEmpty { remember(tags.joined(separator: " ")) } })
+                    .accessibilityIdentifier("search.go")
+                    .padding(.top, 4)
+            }
+            SectionName("Only")
+            Choice(options: [(Only.pictures, "Pictures"), (.video, "Video"), (.sound, "Sound")], value: Binding { only } set: { only = only == $0 ? .all : $0 })
+            if text.isEmpty, tags.isEmpty, !recent.isEmpty {
+                SectionName("Recent")
+                ForEach(recent.indices, id: \.self) { at in
+                    NavigationLink(value: Route.feed(.search(recent[at]), recent[at].split(separator: " ").map { readable(String($0)) }.joined(separator: ", "))) {
+                        RowLabel(image: "clock.arrow.circlepath", title: recent[at].split(separator: " ").map { readable(String($0)) }.joined(separator: ", ")).pane(Outer.row(at, of: recent.count))
+                    }
                 }
             }
         }
-        .navigationTitle("Search")
+        .buttonStyle(.safe)
+        .screenTitle("Search")
         .onAppear { recent = (Own.string("recentSearches", Session.shared.id) ?? "").split(separator: "\n").map(String.init) }
         .task(id: text) {
             suggestions = []
-            suggestions = (try? await Session.shared.site.suggestions(for: asTag)) ?? []
+            guard !text.isEmpty else { return }
+            suggestions = Array(((try? await Session.shared.site.suggestions(for: asTag)) ?? []).prefix(8))
         }
     }
 
-    private func link(_ search: String, _ count: Int? = nil) -> some View {
-        NavigationLink(value: Route.feed(.search(search), readable(search))) {
-            HStack {
-                Text(search.contains(" ") ? search : readable(search)).lineLimit(2)
-                if let count { Spacer(); Text(count.formatted(.number.notation(.compactName))).foregroundStyle(.secondary) }
-            }
+    private func suggestion(_ one: Suggestion) -> some View {
+        HStack(spacing: 8) {
+            Capsule().fill(Color.category(one.kind)).frame(width: 4, height: 22)
+            Text(readable(one.name)).font(.body.weight(.semibold)).foregroundStyle(Color.words).lineLimit(2)
+            Spacer(minLength: 2)
+            if let count = one.post_count { Text(short(count)).font(.footnote.monospacedDigit()).foregroundStyle(Color.wordsSecond) }
         }
-        .simultaneousGesture(TapGesture().onEnded { remember(search) })
+        .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+    }
+
+    private func add(_ tag: String) {
+        withAnimation(.snappy(duration: 0.2)) {
+            if !tags.contains(tag) { tags.append(tag) }
+            text = ""
+        }
+        Haptics.play(.click)
     }
 
     /// Not shown at once: the list would move while it is left.
     private func remember(_ search: String) { Own.set("recentSearches", Session.shared.id, ([search] + recent.filter { $0 != search }).prefix(10).joined(separator: "\n")) }
 }
 
-struct LibraryView: View {
-    @ObservedObject private var library = Library.shared
-    @State private var opened: Opened?
-
-    var body: some View {
-        List {
-            if library.isEmpty { Text("Tap the arrow on a post to save it on the Watch.").font(.footnote).foregroundStyle(.secondary) }
-            if library.isWaitingForNetwork { Label("Waiting for a connection", systemImage: "wifi.slash").font(.footnote) }
-            if let first = library.list.posts.first(where: \.hasSound) {
-                Button("Listen", systemImage: "headphones") { opened = Opened(post: first, list: library.list, listens: true) }.accessibilityIdentifier("library.listen")
-            }
-            ForEach(library.shelf.comics) { comic in
-                let broken = library.entries(comic.posts).filter { $0.problem != nil }.map(\.id)
-                NavigationLink(value: Route.comic(comic.id)) { row(comic) }
-                    .swipeActions {
-                        Button("Remove", systemImage: "trash", role: .destructive) { library.remove(comic: comic.id) }
-                        if !broken.isEmpty { Button("Try Again", systemImage: "arrow.clockwise") { library.tryAgain(broken) } }
-                    }
-                    .accessibilityIdentifier("comic.\(comic.id)")
-            }
-            ForEach(library.entries(library.shelf.alone)) { entry in
-                Button { opened = Opened(post: entry.post, list: library.list) } label: { row(entry) }
-                    .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { library.removeFromList([entry.id]) } }
-                    .accessibilityIdentifier("saved.\(entry.id)")
-            }
-            if !library.isEmpty {
-                Text("\(megabytes(library.bytes)) saved, \(megabytes(Library.free)) free").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)
-            }
-        }
-        .navigationTitle("Downloads")
-        .viewer($opened)
-    }
-
-    private func picture(_ post: Post) -> some View {
-        Color(white: 0.2).frame(width: 46, height: 46)
-            .overlay { RemotePicture(url: library.poster(for: post) ?? post.preview?.url, pixels: 120) }
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func row(_ comic: Shelf.Comic) -> some View {
-        let pages = library.entries(comic.posts), ready = pages.filter { $0.stage != .media }.count, failed = pages.contains { $0.problem != nil }
-        return HStack(spacing: 8) {
-            if let first = pages.first { picture(first.post) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(comic.title).lineLimit(2)
-                Text(ready < pages.count ? "\(ready) of \(pages.count) pages" : "\(ready) pages · \(megabytes(pages.reduce(0) { $0 + $1.bytes }))")
-                    .font(.caption2).foregroundStyle(failed ? .orange : Color.secondary)
-                if ready < pages.count, !failed { ProgressView(value: Double(ready), total: Double(pages.count)).labelsHidden() }
-            }
-        }
-    }
-
-    private func row(_ entry: Library.Entry) -> some View {
-        HStack(spacing: 8) {
-            picture(entry.post)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.post.artists.first.map(readable) ?? "Unknown artist").lineLimit(1)
-                Text(status(entry)).font(.caption2).foregroundStyle(entry.problem == nil ? Color.secondary : .orange).lineLimit(2)
-                if let part = library.progress[entry.id] { ProgressView(value: part).labelsHidden() }
-            }
-        }
-    }
-
-    private func status(_ entry: Library.Entry) -> String {
-        if let problem = entry.problem { return problem }
-        switch entry.stage {
-        case .media: return "Loading"
-        case .sound: return "Ready, getting the original sound"
-        case .done: return [entry.post.duration.map(clock), megabytes(entry.bytes)].compactMap { $0 }.joined(separator: " · ")
-        }
-    }
-}
-
-struct SettingsView: View {
-    @AppStorage(Prefs.streamSide) private var streamSide = 720
-    @AppStorage(Prefs.atEnd) private var atEnd = "repeat"
-    @AppStorage(Prefs.playsOn) private var playsOn = true
-    @AppStorage(Prefs.originalSound) private var originalSound = true
-    @AppStorage(Prefs.cacheSize) private var cacheSize = 500_000_000
-    @State private var cached = Store.shared.bytes
-    @ObservedObject private var session = Session.shared
-    @State private var asksToSignOut = false
-    @State private var logSent = false
-
-    var body: some View {
-        List {
-            Section("Videos") {
-                Picker("Streaming quality", selection: $streamSide) {
-                    Text("480p").tag(480)
-                    Text("720p").tag(720)
-                    Text("Best").tag(100_000)
-                }
-                Picker("At the end", selection: $atEnd) {
-                    Text("Repeat").tag("repeat")
-                    Text("Next video").tag("next")
-                }
-                Toggle("Play on with the wrist down", isOn: $playsOn)
-            }
-            Section {
-                Toggle("Original sound", isOn: $originalSound)
-            } header: { Text("Downloads") } footer: { Text("Always the best picture. The original sound needs a second, larger download.") }
-            Section {
-                Picker("Keep up to", selection: $cacheSize) { ForEach(Store.sizes, id: \.self) { Text(megabytes($0)).tag(Int($0)) } }
-                Button("Clear") { Pictures.shared.clear(); cached = 0 }.disabled(cached == 0)
-            } header: { Text("Loaded media") } footer: { Text("\(megabytes(cached)) of pictures, GIFs and videos you have looked at. What was not used for the longest time goes first.") }
-            .onChange(of: cacheSize) { Store.shared.makeRoom(); cached = Store.shared.bytes }
-            Section {
-                Button(logSent ? "Sent" : "Send playback log to iPhone") { Link.shared.send(log: Log.text); logSent = true }.disabled(logSent)
-            } footer: { Text("The log has times and button presses, nothing about the posts.") }
-            Section {
-                Button("Sign Out", role: .destructive) { asksToSignOut = true }
-            } footer: { Text(session.names.count > 1 ? "All accounts on this Watch" : "Signed in as \(session.name)") }
-        }
-        .navigationTitle("Settings")
-        .confirmationDialog("Sign out on this Watch? Downloads stay.", isPresented: $asksToSignOut, titleVisibility: .visible) {
-            Button("Sign Out", role: .destructive) { session.staysOut = true; session.signOut() }
-        }
-    }
+extension Only {
+    var word: String { ["all": "Everything", "pictures": "Pictures", "video": "Video", "sound": "With sound"][rawValue] ?? "" }
 }

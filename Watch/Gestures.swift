@@ -45,7 +45,9 @@ enum SwipeGuard {
         isSwiping = false
         liftedAt = DispatchTime.now().uptimeNanoseconds
     }
-    static var isActive: Bool { isSwiping || DispatchTime.now().uptimeNanoseconds &- liftedAt < 80_000_000 }
+    /// Something was held: letting go is not a tap.
+    static func hold() { liftedAt = DispatchTime.now().uptimeNanoseconds &+ 600_000_000 }
+    static var isActive: Bool { isSwiping || DispatchTime.now().uptimeNanoseconds < liftedAt &+ 80_000_000 }
 }
 
 /// Every button, link and text field link on a page that can be swiped away. Looks plain, or gives way a little when pressed.
@@ -88,7 +90,7 @@ private struct SwipeBack: ViewModifier {
                 .onChanged { value in
                     if isSideways(value) { SwipeGuard.begin() } else { SwipeGuard.end() }
                     let far = isSideways(value) && value.translation.width > Self.enough
-                    if far != isFar { isFar = far; if far { WKInterfaceDevice.current().play(.click) } }
+                    if far != isFar { isFar = far; if far { Haptics.play(.click) } }
                 }
                 .onEnded { value in
                     SwipeGuard.end()
@@ -146,7 +148,7 @@ final class Pull: ObservableObject {
     fileprivate func apply(_ effects: PullMachine.Effects, _ refresh: () -> Void) {
         if abs(machine.progress - progress) > 0.01 || (machine.progress != progress && [0, 1].contains(machine.progress)) { progress = machine.progress }
         if isReady != machine.isReady { isReady = machine.isReady }
-        if effects.contains(.click) { WKInterfaceDevice.current().play(.click) }
+        if effects.contains(.click) { Haptics.play(.click) }
         if effects.contains(.stopClock) { clock?.cancel() }
         if effects.contains(.startClock) {
             clock?.cancel()

@@ -3,10 +3,10 @@ import TawnyKit
 import WatchKit
 
 enum Prefs {
-    static let streamSide = "streamSide", atEnd = "atEnd", playsOn = "playsOn", originalSound = "originalSound", cacheSize = "cacheSize"
+    static let streamSide = "streamSide", atEnd = "atEnd", playsOn = "playsOn", originalSound = "originalSound", cacheSize = "cacheSize", haptics = "haptics", hasOpened = "hasOpened", hasHeld = "hasHeld"
 
     static func start() {
-        UserDefaults.standard.register(defaults: [streamSide: 720, atEnd: "repeat", playsOn: true, originalSound: true, cacheSize: 500_000_000])
+        UserDefaults.standard.register(defaults: [streamSide: 720, atEnd: "repeat", playsOn: true, originalSound: true, cacheSize: 500_000_000, haptics: true])
     }
     static func isOn(_ key: String) -> Bool { UserDefaults.standard.bool(forKey: key) }
 }
@@ -81,7 +81,7 @@ final class Session: ObservableObject {
         notice = nil
         refreshed = .distantPast
         Own.adopt(login.id)
-        blacklist = Blacklist(Own.string("blacklist", login.id) ?? "")
+        blacklist = Blacklist([Own.string("blacklist", login.id) ?? "", Own.string("hidden", login.id) ?? ""].joined(separator: "\n"))
         account = Own.data("account", login.id).flatMap { try? JSONDecoder().decode(Account.self, from: $0) }
         // This also runs while `Session.shared` is being made: nothing in here may ask for it.
         FeedModel.accountChanged(keeping: book.logins.map(\.id))
@@ -100,7 +100,7 @@ final class Session: ObservableObject {
         #endif
         Library.shared.forgetMarks()
         turnOn()
-        WKInterfaceDevice.current().play(.success)
+        Haptics.play(.success)
         Task { await refresh() }
     }
 
@@ -153,6 +153,26 @@ final class Session: ObservableObject {
         isReady = false
     }
 
+    // MARK: Hidden on this Watch
+
+    /// Tags left out here, besides the site's own blacklist. Nothing of this goes to the site.
+    var hiddenTags: [String] { (Own.string("hidden", id) ?? "").split(separator: "\n").map(String.init) }
+
+    func hide(_ tag: String) { setHidden(hiddenTags.filter { $0 != tag } + [tag]); Haptics.play(.success) }
+    func show(_ tag: String) { setHidden(hiddenTags.filter { $0 != tag }) }
+
+    private func setHidden(_ tags: [String]) {
+        Own.set("hidden", id, tags.joined(separator: "\n"))
+        applyBlacklist(Own.string("blacklist", id) ?? "", id)
+    }
+
+    private func applyBlacklist(_ text: String, _ id: String) {
+        let new = Blacklist([text, Own.string("hidden", id) ?? ""].joined(separator: "\n"))
+        guard new != blacklist else { return }
+        blacklist = new
+        FeedModel.blacklistChanged(new)
+    }
+
     // MARK: What the site knows about the account
 
     /// The app is in front. The blacklist is kept on the site, so it is read again now and then.
@@ -169,10 +189,7 @@ final class Session: ObservableObject {
             Own.set("account", id, try? JSONEncoder().encode(new))
             let text = new.blacklisted_tags ?? ""
             Own.set("blacklist", id, text)
-            if Blacklist(text) != blacklist {
-                blacklist = Blacklist(text)
-                FeedModel.blacklistChanged()
-            }
+            applyBlacklist(text, id)
         } catch {
             guard this == round else { return }
             refreshed = .distantPast
@@ -197,18 +214,18 @@ final class Session: ObservableObject {
             guard this == round else { return }
             self.follows = nil
             await loadFollows()
-            WKInterfaceDevice.current().play(.success)
+            Haptics.play(.success)
         } catch {
             guard this == round else { return }
             notice = explain(error)
-            WKInterfaceDevice.current().play(.failure)
+            Haptics.play(.failure)
         }
     }
 }
 
 /// Small things kept for each account by itself: searches, comics, blacklist. They go with the account.
 enum Own {
-    private static let kinds = ["blacklist", "account", "recentSearches", "comics"]
+    private static let kinds = ["blacklist", "account", "recentSearches", "comics", "hidden", "goOn"]
     static func key(_ kind: String, _ account: String) -> String { "\(kind).\(account)" }
     static func string(_ kind: String, _ account: String) -> String? { UserDefaults.standard.string(forKey: key(kind, account)) }
     static func data(_ kind: String, _ account: String) -> Data? { UserDefaults.standard.data(forKey: key(kind, account)) }
@@ -248,6 +265,7 @@ final class Marks: ObservableObject {
 
     func isFavourite(_ post: Post) -> Bool { favourites[post.id]?.shown ?? post.isFavourite }
     func vote(_ post: Post) -> Int { votes[post.id]?.shown ?? post.vote }
+    func favourites(_ post: Post) -> Int { max(0, post.favourites + (isFavourite(post) == post.isFavourite ? 0 : isFavourite(post) ? 1 : -1)) }
     /// With the own vote as it is shown.
     func score(_ post: Post) -> Int { post.score + vote(post) - post.vote }
 
@@ -284,7 +302,7 @@ final class Marks: ObservableObject {
     }
 
     private func send(_ change: @escaping (Site) async throws -> Void, answered: @escaping @MainActor (Bool) -> Void) {
-        WKInterfaceDevice.current().play(.click)
+        Haptics.play(.click)
         let before = last, site = Session.shared.site, round = Session.shared.round
         last = Task {
             await before?.value
@@ -295,7 +313,7 @@ final class Marks: ObservableObject {
                 guard round == Session.shared.round else { return }
                 answered(false)
                 Session.shared.notice = explain(error)
-                WKInterfaceDevice.current().play(.failure)
+                Haptics.play(.failure)
             }
         }
     }

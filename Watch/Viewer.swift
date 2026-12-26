@@ -7,22 +7,51 @@ struct Opened: Identifiable {
     let post: Post
     let list: FeedModel
     var listens = false
+    var play: PlayContext?
     var id: Int { post.id }
 }
 
 extension View {
-    func viewer(_ opened: Binding<Opened?>) -> some View { fullScreenCover(item: opened) { Viewer($0) } }
+    /// With a namespace it grows out of the picture that was tapped.
+    func viewer(_ opened: Binding<Opened?>, from pictures: Namespace.ID? = nil) -> some View { modifier(ViewerCover(opened: opened, pictures: pictures)) }
 }
 
-/// One post on the whole screen. Sideways: the next and previous one of the list. Down: close. Nothing of our own is drawn over it.
+private struct ViewerCover: ViewModifier {
+    @Binding var opened: Opened?
+    let pictures: Namespace.ID?
+    @EnvironmentObject private var navigator: Navigator
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    /// Opened when the cover is gone: a page cannot be pushed under it.
+    @State private var next: Route?
+
+    func body(content: Content) -> some View {
+        content.fullScreenCover(item: $opened, onDismiss: { if let next { self.next = nil; navigator.path.append(next) } }) { opened in
+            if let pictures, !isCalm {
+                Viewer(opened) { next = $0 }.navigationTransition(.zoom(sourceID: opened.post.id, in: pictures))
+            } else { Viewer(opened) { next = $0 } }
+        }
+    }
+}
+
+/// One post on the whole screen. Sideways: the next and previous one of the list. Down: close. Up, or holding it: what can be done with it. Nothing of our own is drawn over it.
 struct Viewer: View {
     @StateObject private var player: Player
     @Environment(\.dismiss) private var dismiss
     @State private var isZoomed = false
     @State private var isClosing = false
+    @State private var showsPanel = false
+    @State private var showsQueue = false
+    /// Where to go when the panel has closed.
+    @State private var chosen: Route?
+    @State private var tells = false
+    @AppStorage(Prefs.hasHeld) private var hasHeld = 0
+    private let go: (Route) -> Void
     @GestureState private var drag = CGSize.zero
 
-    init(_ opened: Opened) { _player = StateObject(wrappedValue: Player(opened.post, in: opened.list, listens: opened.listens)) }
+    init(_ opened: Opened, go: @escaping (Route) -> Void) {
+        self.go = go
+        _player = StateObject(wrappedValue: Player(opened.post, in: opened.list, listens: opened.listens, play: opened.play))
+    }
 
     var body: some View {
         ZStack {
@@ -32,7 +61,27 @@ struct Viewer: View {
                 .offset(isZoomed ? .zero : drag)
                 .transition(.opacity)
         }
+        .overlay(alignment: .bottom) {
+            if tells {
+                Text("Hold for votes and saving").font(.footnote.weight(.semibold)).foregroundStyle(Color.words).padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(.black.opacity(0.72), in: Capsule()).padding(.bottom, 8).transition(.opacity).allowsHitTesting(false)
+            }
+        }
         .simultaneousGesture(swipe)
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in if !isZoomed, !player.listens { openPanel() } })
+        .sheet(isPresented: $showsPanel, onDismiss: { if let chosen { go(chosen); self.chosen = nil; close() } }) {
+            ViewerPanel(post: player.post) { chosen = $0; showsPanel = false }
+        }
+        .sheet(isPresented: $showsQueue) { UpNext(player: player) }
+        .task {
+            // Twice, then never again.
+            guard hasHeld < 2, !player.listens else { return }
+            hasHeld += 1
+            try? await Task.sleep(for: .seconds(0.8))
+            withAnimation { tells = true }
+            try? await Task.sleep(for: .seconds(3))
+            withAnimation { tells = false }
+        }
         .toolbar(.hidden, for: .navigationBar)
         ._statusBarHidden(true)
         .onAppear { player.start() }
@@ -48,7 +97,7 @@ struct Viewer: View {
 
     @ViewBuilder private var page: some View {
         switch player.post.kind {
-        case .video: if !isClosing { if player.listens { ListenPage(player: player) } else { VideoPage(player: player) } }
+        case .video: if !isClosing { if player.listens { ListenPage(player: player) { showsQueue = true } } else { VideoPage(player: player, sheets: showsPanel || showsQueue) } }
         case .gif:
             if let url = Library.shared.file(for: player.post) ?? player.post.original.url { MovingPicture(url: url, small: player.post.small(webp: Pictures.readsWebp)).ignoresSafeArea() }
             next
@@ -70,13 +119,21 @@ struct Viewer: View {
             .onEnded { value in
                 guard !isZoomed else { return }
                 let x = value.translation.width, y = value.translation.height
-                if y > abs(x) * 1.2, y > 55 || (y > 25 && value.predictedEndTranslation.height > 140) { close() } else if abs(x) > abs(y) * 1.2, abs(x) > 40 { move(x < 0 ? 1 : -1) }
+                if y > abs(x) * 1.2, y > 55 || (y > 25 && value.predictedEndTranslation.height > 140) { close() } else if y < -45, abs(y) > abs(x) * 1.2, !player.listens { openPanel() } else if abs(x) > abs(y) * 1.2, abs(x) > 40 { move(x < 0 ? 1 : -1) }
             }
     }
 
     private func move(_ by: Int) {
-        guard player.canStep(by) else { return WKInterfaceDevice.current().play(.click) }
+        guard player.canStep(by) else { return Haptics.play(.click) }
         withAnimation(.easeOut(duration: 0.15)) { player.step(by) }
+    }
+
+    private func openPanel() {
+        guard !isClosing, !showsPanel else { return }
+        hasHeld = 2
+        tells = false
+        Haptics.play(.click)
+        showsPanel = true
     }
 
     private func close() {
@@ -168,6 +225,9 @@ private struct PhotoPage: View {
 /// The system's player with its own controls; the crown is the volume.
 private struct VideoPage: View {
     @ObservedObject var player: Player
+    /// Something lies over it: afterwards the crown has to be taken again.
+    let sheets: Bool
+    @State private var place: String?
 
     var body: some View {
         ZStack {
@@ -187,13 +247,28 @@ private struct VideoPage: View {
                     .padding(.bottom, 10)
                     .accessibilityLabel("Loading")
             }
-            VolumeLayer(player: player)
+            VolumeLayer(player: player).id(sheets)
+            if let place {
+                Text(place).font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Color.words).padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.65), in: Capsule())
+                    .frame(maxHeight: .infinity, alignment: .top).padding(.top, 26).allowsHitTesting(false).transition(.opacity)
+            }
             HandTap { player.toggle() }
             #if DEBUG
             // For the UI test: the picture is really moving.
             if !player.loading { Text("on").font(.system(size: 6)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("video.on") }
             #endif
         }
+        .task(id: player.post.id) { await tell() }
+    }
+}
+
+extension VideoPage {
+    /// Which one of the playlist this is, for a moment at every change.
+    fileprivate func tell() async {
+        guard let play = player.play else { return }
+        withAnimation { place = play.place }
+        try? await Task.sleep(for: .seconds(1.6))
+        if !Task.isCancelled { withAnimation { place = nil } }
     }
 }
 
@@ -240,29 +315,56 @@ private struct VolumeLayer: View {
     @State private var shownOnce = false
 }
 
-/// A video without its picture: whose it is, how far, and the same controls the headphones have.
+/// A video without its picture: whose it is, how far, what comes next, and the same controls the headphones have.
 private struct ListenPage: View {
     @ObservedObject var player: Player
+    let showQueue: () -> Void
 
     var body: some View {
+        let tint = Tint(Washes.shared[player.post.id])
         ZStack {
+            LinearGradient(colors: [tint.handle, .black], startPoint: .top, endPoint: .bottom).ignoresSafeArea().animation(.easeOut(duration: 0.4), value: player.post.id)
             TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                VStack(spacing: 8) {
-                    Image(systemName: "headphones").font(.title2).foregroundStyle(.tint)
-                    Text(player.post.artists.first.map(readable) ?? "Unknown artist").lineLimit(1)
-                    if let text = player.failed {
-                        Button { player.retry() } label: { Label(text, systemImage: "arrow.clockwise") }.fixedSize()
-                    } else {
-                        bar(player.length > 0 ? player.position / player.length : 0, width: 130)
-                        Text(player.loading ? "Loading" : "\(clock(player.position)) of \(clock(player.length))").font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                VStack(spacing: 6) {
+                    HStack(spacing: 9) {
+                        Button { player.toggleListening() } label: {
+                            Color.clear.frame(width: 54, height: 54).overlay { SavedPicture(post: player.post, pixels: 130) }.clipShape(RoundedRectangle(cornerRadius: 12))
+                                .overlay(alignment: .bottomTrailing) { Image(systemName: "eye").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.words).frame(width: 20, height: 17).background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 5)).padding(3) }
+                        }
+                        .accessibilityLabel("Show the video").accessibilityIdentifier("listen.eye")
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(player.post.artists.first.map(readable) ?? "Unknown artist").font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(player.play.map { "\($0.name), \($0.place)" } ?? "Listen").font(.footnote).foregroundStyle(Color.words.opacity(0.74)).lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    HStack(spacing: 6) {
-                        control("backward.fill", "Previous video") { player.step(-1) }
-                        control(player.runs ? "pause.fill" : "play.fill", player.runs ? "Pause" : "Play") { player.toggle() }
-                        control("forward.fill", "Next video") { player.step(1) }
+                    .padding(.leading, 6)
+                    if let text = player.failed {
+                        Button { player.retry() } label: { RowLabel(image: "arrow.clockwise", title: text, color: .warn).pane() }
+                    } else {
+                        VStack(spacing: 2) {
+                            progress
+                            HStack {
+                                Text(player.loading ? "Loading" : clock(player.position)).contentTransition(.identity)
+                                Spacer()
+                                if player.length > 0 { Text("-\(clock(max(0, player.length - player.position)))") }
+                            }
+                            .font(.footnote.monospacedDigit()).foregroundStyle(Color.words.opacity(0.74))
+                        }
+                        .padding(.horizontal, 8)
+                    }
+                    VStack(spacing: 2) {
+                        HStack(spacing: 2) {
+                            control("backward.fill", "Previous video", .topLeft) { player.step(-1) }
+                            Button { player.toggle() } label: { Image(systemName: player.runs ? "pause.fill" : "play.fill").font(.system(size: 22, weight: .bold)).foregroundStyle(Color.ink).contentTransition(.symbolEffect(.replace)).frame(width: 78, height: 44).pane([], Color.amber) }
+                                .accessibilityLabel(player.runs ? "Pause" : "Play").accessibilityIdentifier(player.runs ? "listen.Pause" : "listen.Play")
+                            control("forward.fill", "Next video", .topRight) { player.step(1) }
+                        }
+                        ListenModes(player: player, showQueue: showQueue)
                     }
                 }
-                .padding(.horizontal, 6)
+                .foregroundStyle(Color.words)
+                .padding(.horizontal, 4)
             }
             VolumeLayer(player: player)
             HandTap { player.toggle() }
@@ -271,16 +373,85 @@ private struct ListenPage: View {
             if !player.loading { Text("on").font(.system(size: 6)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("listen.on") }
             #endif
         }
+        .buttonStyle(.safe)
     }
 
-    private func control(_ image: String, _ name: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            Image(systemName: image).font(.title3).frame(maxWidth: .infinity, minHeight: 50)
-                .background(Color(white: 0.16), in: RoundedRectangle(cornerRadius: 14))
+    private var progress: some View {
+        let part = player.length > 0 ? player.position / player.length : 0
+        return Group {
+            if let play = player.play { Parts(lengths: play.posts.map { max(1, $0.duration ?? 1) }, at: play.queue.at, part: part, height: 7) } else { Parts(lengths: [1], at: 0, part: part, height: 7) }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
-        .accessibilityIdentifier("listen.\(name)")
+    }
+
+    private func control(_ image: String, _ name: String, _ outer: Outer, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { Image(systemName: image).font(.system(size: 19, weight: .bold)).frame(maxWidth: .infinity, minHeight: 44).pane(outer, .white.opacity(0.12)) }
+            .accessibilityLabel(name)
+            .accessibilityIdentifier("listen.\(name)")
+    }
+}
+
+/// Shuffle, repeat, falling asleep, what comes next. Amber means on.
+private struct ListenModes: View {
+    @ObservedObject var player: Player
+    let showQueue: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if let play = player.play { QueueModes(play: play) }
+            Button { player.nextSleep(); Haptics.play(.click) } label: { mode(asleep.0, asleep.1, player.sleep != .off).pane(player.play == nil ? .bottom : [], .white.opacity(0.12)) }
+                .accessibilityLabel("Sleep timer").accessibilityValue(asleep.1 ?? (player.sleep == .off ? "Off" : "At the end of this video")).accessibilityIdentifier("listen.sleep")
+            if player.play != nil {
+                Button(action: showQueue) { mode("list.triangle", nil, false).pane(.bottomRight, .white.opacity(0.12)) }.accessibilityLabel("Up next").accessibilityIdentifier("listen.queue")
+            }
+        }
+    }
+
+    private var asleep: (String, String?) {
+        switch player.sleep {
+        case .off: ("moon", nil)
+        case .minutes(let minutes, _): ("moon.fill", "\(minutes)")
+        case .endOfVideo: ("moon.zzz.fill", nil)
+        }
+    }
+}
+
+private struct QueueModes: View {
+    @ObservedObject var play: PlayContext
+    var body: some View {
+        Button { play.queue.shuffle(!play.queue.shuffles); Haptics.play(.click) } label: { mode("shuffle", nil, play.queue.shuffles).pane(.bottomLeft, .white.opacity(0.12)) }
+            .accessibilityLabel("Shuffle").accessibilityAddTraits(play.queue.shuffles ? .isSelected : []).accessibilityIdentifier("listen.shuffle")
+        Button { play.queue.again = play.queue.again == .all ? .one : play.queue.again == .one ? .off : .all; Haptics.play(.click) } label: { mode(play.queue.again == .one ? "repeat.1" : "repeat", nil, play.queue.again != .off).pane([], .white.opacity(0.12)) }
+            .accessibilityLabel("Repeat").accessibilityValue(play.queue.again == .all ? "The list" : play.queue.again == .one ? "This video" : "Off").accessibilityIdentifier("listen.repeat")
+    }
+}
+
+private func mode(_ image: String, _ text: String?, _ on: Bool) -> some View {
+    HStack(spacing: 3) {
+        Image(systemName: image)
+        if let text { Text(text).font(.footnote.weight(.bold)) }
+    }
+    .font(.system(size: 16, weight: .semibold)).foregroundStyle(on ? Color.amber : .words).frame(maxWidth: .infinity, minHeight: 40)
+}
+
+private struct UpNext: View {
+    @ObservedObject var player: Player
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            PanePage {
+                if let play = player.play {
+                    let entries = Library.shared.entries([play.queue.current] + play.queue.upcoming)
+                    ForEach(entries.indices, id: \.self) { at in
+                        Button { player.go(to: entries[at].id); dismiss() } label: { VideoRow(entry: entries[at], isOn: at == 0, outer: Outer.row(at, of: entries.count), shows: at == 0 ? "waveform" : nil) }
+                            .accessibilityIdentifier("next.\(at)")
+                    }
+                }
+            }
+            .buttonStyle(.safe)
+            .screenTitle("Up next")
+        }
+        .privacyCover()
     }
 }
 

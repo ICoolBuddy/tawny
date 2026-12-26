@@ -40,8 +40,11 @@ public struct Bookmark: Codable, Identifiable, Hashable, Sendable {
     public var post: Int
     public var page: Int
     public var pages: Int
+    /// Of the page, small.
+    public var picture: URL?
 
-    public init(id: Int, title: String, post: Int, page: Int, pages: Int) {
+    public init(id: Int, title: String, post: Int, page: Int, pages: Int, picture: URL? = nil) {
+        self.picture = picture
         self.id = id
         self.title = title
         self.post = post

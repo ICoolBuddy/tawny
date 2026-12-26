@@ -8,7 +8,13 @@ import WatchKit
 final class Player: ObservableObject {
     let list: FeedModel
     /// Only the sound: from one video with sound to the next, without a picture.
-    let listens: Bool
+    @Published private(set) var listens: Bool
+    /// A playlist plays: it says what comes next, and the list of the view does not.
+    let play: PlayContext?
+    /// When it stops by itself.
+    enum Sleep: Equatable { case off, minutes(Int, until: Date), endOfVideo }
+    @Published private(set) var sleep = Sleep.off
+    private var placedAt = Date.distantPast
     let player = AVPlayer()
     @Published private(set) var post: Post
     /// Until the first frame has really been shown.
@@ -29,6 +35,7 @@ final class Player: ObservableObject {
     }
     private var streamed: (url: URL, bytes: Int)?
     private var ahead = false
+    private var startedAt: Double?
 
     private var open = false
     private var hasSound = false
@@ -60,7 +67,8 @@ final class Player: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var volumeObserver: NSKeyValueObservation?
 
-    init(_ post: Post, in list: FeedModel, listens: Bool = false) {
+    init(_ post: Post, in list: FeedModel, listens: Bool = false, play: PlayContext? = nil) {
+        self.play = play
         self.post = post
         self.list = list
         self.listens = listens
@@ -94,7 +102,7 @@ final class Player: ObservableObject {
         Log.add("closed")
     }
 
-    func canStep(_ by: Int) -> Bool { listens || neighbour(by, videosOnly: false) != nil }
+    func canStep(_ by: Int) -> Bool { play != nil || listens || neighbour(by, videosOnly: false) != nil }
 
     private func neighbour(_ by: Int, videosOnly: Bool) -> Post? {
         let posts = list.posts
@@ -112,6 +120,12 @@ final class Player: ObservableObject {
     /// Another post of the list. Headphones move between videos only and go round at the end.
     func step(_ by: Int, videosOnly: Bool = false) {
         guard open else { return }
+        if let play {
+            // Back means the beginning first, as everywhere.
+            if by < 0, position > 3, !loading { return replay() }
+            if by > 0 { play.queue.next() } else { play.queue.previous() }
+            return showQueued()
+        }
         if let next = neighbour(by, videosOnly: videosOnly) { return show(next) }
         guard videosOnly || listens else { return }
         moving?.cancel()
@@ -129,6 +143,85 @@ final class Player: ObservableObject {
             guard let next = by > 0 ? videos.first : videos.last else { return }
             if next.id == post.id { replay() } else { show(next) }
         }
+    }
+
+    /// Something of the playlist was chosen by hand.
+    func go(to id: Int) {
+        guard open, let play else { return }
+        play.queue.go(to: id)
+        showQueued()
+    }
+
+    private func showQueued() {
+        guard let play else { return }
+        // One that is gone or broken is passed over, but not for ever.
+        for _ in 0..<play.queue.order.count {
+            if let entry = Library.shared.shelf.items[play.queue.current], Library.shared.file(for: entry.post) != nil {
+                if entry.id == post.id { replay() } else { show(entry.post) }
+                return play.keep(at: 0)
+            }
+            play.queue.next()
+        }
+        pause()
+    }
+
+    /// The end of a video.
+    private func ended() {
+        if sleep == .endOfVideo { return fallAsleep() }
+        if let play {
+            // Off: the last one was played.
+            if play.queue.ended() != nil { showQueued() } else { pause(); play.finish() }
+        } else if listens || UserDefaults.standard.string(forKey: Prefs.atEnd) == "next" { step(1, videosOnly: true) } else { replay() }
+    }
+
+    /// Only the sound, or the picture as well: the same video goes on.
+    func toggleListening() {
+        let at = position
+        listens.toggle()
+        // Saved videos are one file for both; a stream changes to its smallest version or back.
+        if Self.file == nil, let video = version(of: post), let url = video.url {
+            let item = AVPlayerItem(url: Store.shared.find(url) ?? url)
+            startedAt = at
+            item.seek(to: CMTime(seconds: at, preferredTimescale: 600), completionHandler: nil)
+            player.replaceCurrentItem(with: item)
+            streamed = nil
+            loading = true
+            if runs { player.play() }
+        }
+        tick(every: 0.25)
+    }
+
+    // MARK: Falling asleep
+
+    /// 10, 20, 30 minutes, the end of this video, off.
+    func nextSleep() {
+        switch sleep {
+        case .off: sleep = .minutes(10, until: Date().addingTimeInterval(600))
+        case .minutes(10, _): sleep = .minutes(20, until: Date().addingTimeInterval(1200))
+        case .minutes(20, _): sleep = .minutes(30, until: Date().addingTimeInterval(1800))
+        case .minutes: sleep = .endOfVideo
+        case .endOfVideo: sleep = .off
+        }
+        player.volume = 1
+    }
+
+    /// Quieter for the last ten seconds, then silent, and the headphones are free again.
+    private func watchSleep() {
+        guard case .minutes(_, let until) = sleep else { return }
+        let left = until.timeIntervalSinceNow
+        if left <= 0 { fallAsleep() } else if left < 10 { player.volume = Float(left / 10) }
+    }
+
+    private func fallAsleep() {
+        sleep = .off
+        pausedByHand = true
+        runs = false
+        player.pause()
+        player.volume = 1
+        silence.stop("asleep")
+        remember()
+        nowPlaying()
+        Log.add("asleep")
     }
 
     private func show(_ next: Post) {
@@ -179,7 +272,8 @@ final class Player: ObservableObject {
         if saved == nil, kept == nil, let site { streamed = (url, site.size) }
         Log.add(saved != nil ? "open, saved" : kept != nil ? "open, cached" : "open, stream")
         let item = AVPlayerItem(url: url)
-        if let place = Places.of(post) { item.seek(to: CMTime(seconds: place, preferredTimescale: 600), completionHandler: nil) }
+        startedAt = play?.takeSecond() ?? Places.of(post)
+        if let place = startedAt { item.seek(to: CMTime(seconds: place, preferredTimescale: 600), completionHandler: nil) }
         player.replaceCurrentItem(with: item)
         player.volume = 1
         player.actionAtItemEnd = .none
@@ -251,6 +345,8 @@ final class Player: ObservableObject {
 
     private func resume() {
         guard post.kind == .video else { return }
+        // A playlist that was over begins again.
+        if let play, play.isOver { play.queue.next(); return showQueued() }
         silence.stop("play")
         pausedByHand = false
         runs = true
@@ -412,7 +508,7 @@ final class Player: ObservableObject {
                 guard let self, self.open, let item, item === self.player.currentItem else { return }
                 Places.forget(self.post)
                 self.keepStreamed()
-                if self.listens || UserDefaults.standard.string(forKey: Prefs.atEnd) == "next" { self.step(1, videosOnly: true) } else { self.replay() }
+                self.ended()
                 self.keepNamed()
             }
         })
@@ -451,6 +547,7 @@ final class Player: ObservableObject {
     private func look() {
         guard let item = player.currentItem else { return }
         if item.status == .failed { return failure(item.error as NSError?) }
+        watchSleep()
         let duration = item.duration.seconds, now = player.currentTime().seconds
         if duration.isFinite, duration > 0 { length = duration }
         if seek == 0, now.isFinite { position = now }
@@ -474,6 +571,7 @@ final class Player: ObservableObject {
             Log.add(playing ? "plays" : "stopped")
             keepNamed()
         } else if Date().timeIntervalSince(named) > 4 { nowPlaying() }
+        if let play, playing, !loading, Date().timeIntervalSince(placedAt) > 10 { placedAt = Date(); play.keep(at: position) }
 
         let loaded = item.loadedTimeRanges.map { $0.timeRangeValue.end.seconds }.max() ?? 0
         if loading, length > 0 {
@@ -482,7 +580,7 @@ final class Player: ObservableObject {
             playIfStuck(item, playing, fraction)
         }
         // "Playing" is told a moment before the first frame is there.
-        if loading, playing, now > (Places.of(post) ?? 0) + 0.15 || position > 1 { loading = false }
+        if loading, playing, now > (startedAt ?? 0) + 0.15 || (startedAt == nil && position > 1) { loading = false }
         if !loading, length > 0, loaded >= length - 0.3 { loadAhead() }
         if hasSound { noticeSession() }
         if playing { joinIfPossible() }
@@ -538,7 +636,11 @@ final class Player: ObservableObject {
         }
     }
 
-    private func remember() { if post.kind == .video, !loading { Places.set(post, position, of: length) } }
+    private func remember() {
+        guard post.kind == .video, !loading else { return }
+        Places.set(post, position, of: length)
+        play?.keep(at: position)
+    }
 }
 
 /// Where long videos were left.

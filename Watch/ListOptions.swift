@@ -3,11 +3,12 @@ import TawnyKit
 
 extension View {
     /// What can be done with a whole list, behind the button at the top right.
-    func listOptions(_ model: FeedModel?, tag: String? = nil, comic: (id: Int, title: String)? = nil) -> some View { modifier(ListOptions(model: model, tag: tag, comic: comic)) }
+    func listOptions(_ model: FeedModel?, title: String = "", tag: String? = nil, comic: (id: Int, title: String)? = nil) -> some View { modifier(ListOptions(model: model, title: title, tag: tag, comic: comic)) }
 }
 
 private struct ListOptions: ViewModifier {
     let model: FeedModel?
+    let title: String
     let tag: String?
     let comic: (id: Int, title: String)?
     @State private var isOpen = false
@@ -27,7 +28,7 @@ private struct ListOptions: ViewModifier {
                 }
             }
             .sheet(isPresented: $isOpen, onDismiss: { listens = chosen; chosen = nil }) {
-                if let model { OptionsView(model: model, tag: tag, comic: comic) { chosen = $0; isOpen = false }.privacyCover() }
+                if let model { OptionsView(model: model, title: title, tag: tag, comic: comic) { chosen = $0; isOpen = false }.privacyCover() }
             }
             .viewer($listens)
     }
@@ -35,6 +36,7 @@ private struct ListOptions: ViewModifier {
 
 private struct OptionsView: View {
     @ObservedObject var model: FeedModel
+    let title: String
     let tag: String?
     let comic: (id: Int, title: String)?
     let listen: (Opened) -> Void
@@ -46,31 +48,76 @@ private struct OptionsView: View {
     @State private var message: String?
 
     var body: some View {
-        List {
-            if isBusy { ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).accessibilityLabel("Loading") }
-            if let message { Text(message).font(.footnote).accessibilityIdentifier("options.message") }
-            if let tag {
-                let follows = session.follows?[tag] != nil
-                Button(follows ? "Stop following" : "Follow", systemImage: follows ? "bell.slash" : "bell") { Task { await session.toggleFollow(tag) } }.disabled(session.follows == nil)
+        NavigationStack {
+            PanePage {
+                if isBusy { LoadingMark().padding(.vertical, 8) }
+                if let message { Text(message).font(.footnote).multilineTextAlignment(.center).padding(6).accessibilityIdentifier("options.message") }
+                if let new = model.arrived {
+                    Button { model.showArrived(); dismiss() } label: { RowLabel(image: "arrow.up.to.line", title: "\(new.count) new posts").pane() }.padding(.bottom, 4)
+                }
+                if comic == nil {
+                    HStack(spacing: 2) {
+                        Button { run { await mix() } } label: { PaneLabel(image: "shuffle", text: "Shuffle", color: .amber, second: .words).pane(.left) }.accessibilityIdentifier("options.shuffle")
+                        Button { run { await startListening() } } label: { PaneLabel(image: "headphones", text: "Listen", color: .amber, second: .words).pane(.right) }.accessibilityIdentifier("options.listen")
+                    }
+                }
+                if let tag {
+                    let follows = session.follows?[tag] != nil
+                    Button { Task { await session.toggleFollow(tag) } } label: { RowLabel(image: follows ? "bell.fill" : "bell", title: follows ? "Following" : "Follow", detail: readable(tag)).pane() }.disabled(session.follows == nil).padding(.top, 4)
+                }
+                if comic != nil {
+                    save("The whole comic", nil, .all)
+                } else {
+                    SectionName("Save the first")
+                    HStack(spacing: 2) { save("10", 10, .left); save("25", 25, []); save("50", 50, .right) }
+                    SectionName("Show only")
+                    Choice(options: [(Only.pictures, "Pictures"), (.video, "Video"), (.sound, "Sound")], value: Binding { model.only } set: { model.show(only: model.only == $0 ? .all : $0); dismiss() })
+                }
             }
-            if comic == nil { Button("Listen", systemImage: "headphones") { run { await startListening() } }.accessibilityIdentifier("options.listen") }
-            Section("Save on the Watch") {
-                if comic != nil { save("The whole comic", nil) } else { ForEach([10, 25, 50], id: \.self) { save("The first \($0)", $0) } }
-            }
+            .buttonStyle(.safe)
+            .disabled(isBusy)
+            .accessibilityIdentifier("options")
+            .screenTitle(title)
         }
-        .disabled(isBusy)
-        .accessibilityIdentifier("options")
         .task { if tag != nil { await session.loadFollows() } }
         .confirmationDialog(question, isPresented: $asks, titleVisibility: .visible) {
             Button("Save") {
                 if let comic { Library.shared.add(comic: comic.id, comic.title, model.posts) } else if let batch { Library.shared.add(batch.posts) }
                 dismiss()
             }
+            if comic == nil, let batch, batch.posts.contains(where: { $0.kind == .video }) {
+                Button("Save as a playlist") {
+                    let videos = batch.posts.filter { $0.kind == .video }
+                    Library.shared.add(batch.posts)
+                    Library.shared.makePlaylist(playlistNames(for: videos, taken: Library.shared.shelf.playlists.map(\.name), at: Date()).first ?? title, videos)
+                    dismiss()
+                }
+            }
         }
     }
 
-    private func save(_ title: String, _ count: Int?) -> some View {
-        Button(title, systemImage: "arrow.down.to.line") { run { await prepare(count) } }.accessibilityIdentifier("save.\(count ?? 0)")
+    private func save(_ title: String, _ count: Int?, _ outer: Outer) -> some View {
+        Button { run { await prepare(count) } } label: {
+            Group { if count == nil { RowLabel(image: "arrow.down.to.line", title: title) } else { Text(title).font(.headline.monospacedDigit()).foregroundStyle(Color.words).frame(maxWidth: .infinity, minHeight: 44) } }.pane(outer)
+        }
+        .accessibilityLabel(count == nil ? "Save the whole comic" : "Save the first \(title)")
+        .accessibilityIdentifier("save.\(count ?? 0)")
+    }
+
+    /// The same list in no order; where the site has no such thing, what is loaded gets mixed.
+    private func mix() async {
+        let mixed: FeedModel
+        if let feed = model.feed?.shuffled(for: session.name) {
+            mixed = FeedModel(feed: feed)
+            await mixed.open()
+        } else {
+            await model.open()
+            mixed = FeedModel(feed: nil)
+            mixed.show(model.posts)
+            mixed.mix()
+        }
+        mixed.show(only: model.only)
+        if let first = mixed.posts.first { listen(Opened(post: first, list: mixed)) } else { message = mixed.isOffline ? "No connection. Try again." : "Nothing to shuffle here." }
     }
 
     private var question: String {
