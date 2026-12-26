@@ -1,12 +1,16 @@
 import SwiftUI
 import TawnyKit
+import VideoToolbox
 
 @main
 struct PhoneApp: App {
     @UIApplicationDelegateAdaptor private var delegate: Delegate
 
     init() {
+        // The originals are VP9 for the most part; the system only shows that when asked for it.
+        VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)
         Prefs.start()
+        Sound.shared.start()
         Link.shared.start()
     }
 
@@ -30,17 +34,20 @@ final class Delegate: NSObject, UIApplicationDelegate {
 
 final class SceneDelegate: NSObject, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) { if let scene = scene as? UIWindowScene { Cover.shared.start(in: scene) } }
-    func sceneWillResignActive(_ scene: UIScene) { Cover.shared.leaving() }
+    func sceneWillResignActive(_ scene: UIScene) { Cover.shared.leaving(); Reel.shared.cover("away", true) }
     func sceneDidBecomeActive(_ scene: UIScene) {
         Cover.shared.returned()
+        Reel.shared.cover("away", false)
         Courier.shared.isAway = false
         Library.shared.goOn()
+        Sync.shared.connected()
         Task { await Session.shared.refresh() }
     }
     func sceneDidEnterBackground(_ scene: UIScene) {
         Cover.shared.left()
         Courier.shared.isAway = true
         Library.shared.writeNow()
+        Sync.shared.sendNow()
         FeedModel.keep()
         Washes.shared.write()
         Library.shared.order()
@@ -51,7 +58,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 
 /// Where a tap leads.
 enum Route: Hashable {
-    case feed(Feed, String), post(Post), comments(Post), look, timelines, hidden, storage, following, saved, accounts
+    case feed(Feed, String), post(Post), comments(Post), look, timelines, hidden, storage, following, saved, accounts, watch
 }
 
 /// The pushed pages of one tab.
@@ -96,13 +103,17 @@ struct Root: View {
             // On iOS 27 the search tab is a normal tab and its field hides under the title until pulled down.
             // Tapping it starts a search at once, with the field in the tab bar where the thumb is.
             .tabViewSearchActivation(.searchTabSelection)
-            .tabViewBottomAccessory(isEnabled: play.post != nil) { MiniPlayer { showPlayer() } }
+            .tabViewBottomAccessory(isEnabled: play.listens) { MiniPlayer { showPlayer() } }
             // Another account: nothing of the last one stays open.
             .id(session.name)
             .overlay(alignment: .top) { Notice() }
             .fullScreenCover(item: $opened, onDismiss: { if let next { self.next = nil; active.path.append(next) }; door.viewerClosed() }) { one in
                 Viewer(one) { route in next = route; opened = nil }
             }
+            // The small window was tapped: back into the app, to the large view.
+            .onChange(of: play.returns) { showPicture() }
+            .onChange(of: door.isOpen) { _, on in Reel.shared.cover("listen", on) }
+            .onChange(of: session.name) { Reel.shared.clear() }
             .fullScreenCover(isPresented: $door.isOpen, onDismiss: { if door.wantsPicture { door.wantsPicture = false; showPicture() } }) { ListenPage() }
         } else { NavigationStack { SignInView(isFirst: true) }.tint(.amber) }
     }
@@ -138,6 +149,7 @@ private struct Stack<Content: View>: View {
         case .following: FollowingView()
         case .saved: SavedView()
         case .accounts: AccountsView()
+        case .watch: WatchPage()
         }
     }
 }

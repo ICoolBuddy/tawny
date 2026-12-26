@@ -4,11 +4,14 @@ import XCTest
 final class WatchTests: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() { continueAfterFailure = false }
+    private var isFirst = true
+
+    override func setUp() { continueAfterFailure = false; isFirst = true }
 
     private func launch(_ more: String...) {
         app = XCUIApplication()
-        app.launchArguments = ["-TawnyDemo", "YES"] + more
+        app.launchArguments = ["-TawnyDemo", "YES"] + (isFirst ? ["-TawnyDemoFresh", "YES"] : []) + more
+        isFirst = false
         app.launch()
     }
 

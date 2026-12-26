@@ -78,7 +78,7 @@ struct Choice<Value: Hashable>: View {
         HStack(spacing: 2) {
             ForEach(options.indices, id: \.self) { at in
                 let on = options[at].0 == value
-                Button { value = options[at].0; Haptics.play(.click) } label: {
+                Button { value = options[at].0 } label: {
                     Text(options[at].1).font(.footnote.weight(.semibold)).foregroundStyle(on ? Color.ink : .words).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
                         .padding(.horizontal, 2)
                         .frame(maxWidth: .infinity, minHeight: 42)
@@ -106,6 +106,25 @@ struct PanePage<Content: View>: View {
     }
 }
 
+/// The Watch vibrates for these and nothing else. What a tap changes on the screen is seen, so it is silent.
 enum Haptics {
-    @MainActor static func play(_ type: WKHapticType) { if Prefs.isOn(Prefs.haptics) { WKInterfaceDevice.current().play(type) } }
+    enum Kind {
+        /// Something shown as done was taken back.
+        case takenBack
+        /// Something long is over, and not on the screen.
+        case finished
+        /// A drag has passed the point from which letting go does something.
+        case passed
+        /// Of the iPhone alone.
+        case tick
+    }
+    @MainActor static func play(_ kind: Kind) {
+        guard Prefs.isOn(Prefs.haptics) else { return }
+        switch kind {
+        case .takenBack: WKInterfaceDevice.current().play(.failure)
+        case .finished: WKInterfaceDevice.current().play(.success)
+        case .passed: WKInterfaceDevice.current().play(.click)
+        case .tick: break
+        }
+    }
 }

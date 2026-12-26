@@ -41,6 +41,23 @@ final class RepackTests: XCTestCase {
         XCTAssertEqual(before.skip, after.skip)
     }
 
+    /// The way by the iPhone: original to MP4, its sound alone, and that under the site's picture. The same as straight from the WebM, byte for byte.
+    func testTheSoundAloneIsTheSame() throws {
+        let mp4 = clips.appendingPathComponent("h264-1080p30-aac.mp4"), webm = clips.appendingPathComponent("vp9-1080p30-opus-webm.webm")
+        let whole = out.appendingPathComponent("whole.mp4"), sound = out.appendingPathComponent("sound.mp4"), a = out.appendingPathComponent("a.mp4"), b = out.appendingPathComponent("b.mp4")
+        try Repack.mp4(fromWebM: webm, to: whole)
+        try Repack.sound(of: whole, to: sound)
+        try Repack.mp4(pictureOf: mp4, soundOf: webm, to: a)
+        try Repack.mp4(pictureOf: mp4, soundOf: sound, to: b)
+        XCTAssertLessThan(try Data(contentsOf: sound).count * 5, try Data(contentsOf: whole).count)
+        let one = try MP4Reader(a, sound: true).video, two = try MP4Reader(b, sound: true).video, x = try Bytes(contentsOf: a), y = try Bytes(contentsOf: b)
+        XCTAssertGreaterThan(one.samples.count, 100)
+        XCTAssertEqual(one.samples.map { [$0.size, $0.duration] }, two.samples.map { [$0.size, $0.duration] })
+        XCTAssertEqual(one.entry, two.entry)
+        XCTAssertEqual([one.skip, one.timescale], [two.skip, two.timescale])
+        for (p, q) in zip(one.samples, two.samples) { XCTAssertEqual(try x.slice(p.offset..<(p.offset + p.size)), try y.slice(q.offset..<(q.offset + q.size))) }
+    }
+
     func testFramesOutOfOrderSurvive() throws {
         // H.264 with B-frames: shown in another order than decoded.
         let track = try MP4Reader(clips.appendingPathComponent("h264-1440p30-opus.mp4")).video

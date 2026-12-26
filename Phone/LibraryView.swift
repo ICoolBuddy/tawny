@@ -9,6 +9,7 @@ struct LibraryView: View {
     }
 
     @ObservedObject private var library = Library.shared
+    @ObservedObject private var sync = Sync.shared
     @AppStorage("libraryOrder") private var order = Order.newest
     @State private var kind = Only.all
     @State private var opened: Opened?
@@ -40,6 +41,7 @@ struct LibraryView: View {
             VStack(spacing: 3) {
                 if library.isEmpty { empty } else {
                     Choice(options: [(Only.all, "All"), (.pictures, "Pictures"), (.video, "Video"), (.sound, "Sound")], value: $kind)
+                    if picking == nil, sync.hasWatch { NavigationLink(value: Route.watch) { WatchRow().pane(.all, corner: 16) }.accessibilityIdentifier("library.watch").padding(.top, 5) }
                     line(entries)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: Self.grid.columns), spacing: 3) {
                         ForEach(entries) { entry in button(entry, entries) }
@@ -91,7 +93,7 @@ struct LibraryView: View {
                 if picking?.isSliding == false, let start = Self.grid.place(x: value.startLocation.x, y: value.startLocation.y, width: width, count: order.count) { picking?.begin(at: start, in: order) }
                 picking?.slide(to: place, in: order)
                 slidAt = Date()
-                if picking?.ids != before { Haptics.play(.click) }
+                if picking?.ids != before { Haptics.play(.tick) }
             }
             .onEnded { _ in
                 if slides == true { slidAt = Date() }
@@ -101,21 +103,33 @@ struct LibraryView: View {
     }
 
     private func bar(_ picking: Picking) -> some View {
-        Button { asks = true } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "trash").font(.system(size: 18, weight: .semibold))
-                Text(picking.ids.isEmpty ? "Remove" : "Remove, \(megabytes(chosen.reduce(0) { $0 + $1.bytes }))").font(.body.weight(.semibold))
+        HStack(spacing: 8) {
+            if sync.hasWatch {
+                Button {
+                    // In the order of the page: what stands first is loaded first.
+                    sync.send(entries.filter { picking.ids.contains($0.id) }.map(\.post))
+                    withAnimation(.snappy) { self.picking = nil }
+                } label: { choice("applewatch", "To Watch", .amber, picking) }.accessibilityIdentifier("library.toWatch")
             }
-            .foregroundStyle(picking.ids.isEmpty ? Color.wordsThird : .down).frame(maxWidth: .infinity, minHeight: 58).pane(.all, corner: 26)
+            Button { asks = true } label: { choice("trash", picking.ids.isEmpty ? "Remove" : "Remove, \(megabytes(chosen.reduce(0) { $0 + $1.bytes }))", .down, picking) }.accessibilityIdentifier("library.remove")
         }
-        .buttonStyle(.safe).disabled(picking.ids.isEmpty).padding(.horizontal, 8).padding(.bottom, 6).accessibilityIdentifier("library.remove")
+        .buttonStyle(.safe).disabled(picking.ids.isEmpty).padding(.horizontal, 8).padding(.bottom, 6)
         // Here, so that it opens beside the button.
         .confirmationDialog(question, isPresented: $asks, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
-                library.remove(chosen.map(\.post))
-                withAnimation(.snappy) { self.picking = nil }
-            }
+            let there = Set(chosen.map(\.id)).filter { sync.list.wishes[$0] != nil }
+            Button(there.isEmpty ? "Remove" : "Remove from this iPhone", role: .destructive) { removeChosen() }
+            if !there.isEmpty { Button("From the iPhone and the Watch", role: .destructive) { sync.takeOff(there); removeChosen() } }
         }
+    }
+
+    private func removeChosen() {
+        library.remove(chosen.map(\.post))
+        withAnimation(.snappy) { picking = nil }
+    }
+
+    private func choice(_ image: String, _ text: String, _ color: Color, _ picking: Picking) -> some View {
+        HStack(spacing: 10) { Image(systemName: image).font(.system(size: 18, weight: .semibold)); Text(text).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8) }
+            .foregroundStyle(picking.ids.isEmpty ? Color.wordsThird : color).frame(maxWidth: .infinity, minHeight: 58).pane(.all, corner: 26)
     }
 
     // MARK: Parts
@@ -136,7 +150,7 @@ struct LibraryView: View {
             if picking != nil {
                 guard slides != true, Date().timeIntervalSince(slidAt) > 0.3 else { return }
                 picking?.toggle(entry.id)
-                return Haptics.play(.click)
+                return
             }
             let list = FeedModel(feed: nil)
             list.show(entries.filter { $0.file != nil }.map(\.post))
@@ -146,6 +160,9 @@ struct LibraryView: View {
         .contextMenu {
             if picking == nil {
                 NavigationLink(value: Route.post(entry.post)) { Label("Open post", systemImage: "text.below.photo") }
+                if sync.hasWatch {
+                    if sync.list.wishes[entry.id] == nil || sync.state(entry.id) == .removed { Button("Send to the Watch", systemImage: "applewatch") { sync.send([entry.post]) } } else { Button("Take off the Watch", systemImage: "applewatch.slash") { sync.takeOff([entry.id]) } }
+                }
                 Button("Remove", systemImage: "trash", role: .destructive) { library.remove(entry.post) }
             }
         }
@@ -170,6 +187,7 @@ struct LibraryView: View {
             .overlay(alignment: .bottomTrailing) { Badge(post: entry.post, isSaved: false) }
             .overlay { if let problem = entry.problem { Text(problem).font(.caption.weight(.semibold)).multilineTextAlignment(.center).foregroundStyle(Color.warn).padding(6) } }
             .overlay(alignment: .topLeading) { if picking != nil { mark(isChosen) } }
+            .overlay(alignment: .topTrailing) { WatchSign(state: sync.state(entry.id)).padding(6) }
             .cut(RoundedRectangle(cornerRadius: 10))
             .matchedTransitionSource(id: entry.id, in: pictures)
     }

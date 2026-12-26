@@ -5,7 +5,7 @@ import TawnyKit
 /// Pictures, GIFs and videos from the site, kept while there is room. What was not looked at for the longest time goes first.
 final class Store: @unchecked Sendable {
     static let shared = Store()
-    static let sizes: [Int64] = [200_000_000, 500_000_000, 1_000_000_000, 2_000_000_000]
+    static let sizes: [Int64] = Device.isPhone ? [2_000_000_000, 5_000_000_000, 10_000_000_000, 20_000_000_000] : [200_000_000, 500_000_000, 1_000_000_000, 2_000_000_000]
 
     private let lock = NSLock()
     private let folder = URL.cachesDirectory.appending(path: "Media", directoryHint: .isDirectory)
@@ -104,7 +104,7 @@ final class Store: @unchecked Sendable {
 /// The one way media come in. What is on screen overtakes what is loaded ahead, and nothing is loaded twice.
 actor Loader {
     static let shared = Loader()
-    private var queue = LoadQueue()
+    private var queue = LoadQueue(slots: Device.appetite.slots, largeSlots: Device.appetite.largeSlots)
     private var waiting: [URL: [Int: CheckedContinuation<URL, Error>]] = [:]
     private var tasks: [URL: Task<Void, Never>] = [:]
     private var pools: [URL: CacheIndex.Pool] = [:]
@@ -116,7 +116,7 @@ actor Loader {
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.httpAdditionalHeaders = ["User-Agent": Site.agent]
-        configuration.timeoutIntervalForRequest = 20
+        configuration.timeoutIntervalForRequest = Device.isPhone ? 10 : 20
         configuration.timeoutIntervalForResource = 180
         // The wrist is often up before the connection is back.
         configuration.waitsForConnectivity = true
@@ -126,7 +126,7 @@ actor Loader {
         return URLSession(configuration: configuration)
     }()
 
-    var link: LinkState { LinkState(bytesPerSecond: meter.speed(at: Date()), isSaving: ProcessInfo.processInfo.isLowPowerModeEnabled) }
+    var link: LinkState { LinkState(bytesPerSecond: meter.speed(at: Date()), isSaving: ProcessInfo.processInfo.isLowPowerModeEnabled || Net.shared.isConstrained) }
 
     func file(_ url: URL, _ rank: Want.Rank, _ pool: CacheIndex.Pool = .pictures) async throws -> URL {
         if let here = Store.shared.find(url) { return here }
@@ -250,18 +250,19 @@ final class Lookahead {
         warming = Task {
             let link = await Loader.shared.link
             guard !Task.isCancelled else { return }
-            if LoadPlan.needsMore(posts.count, scroll, link) { Task { await model.more() } }
-            await Loader.shared.plan(LoadPlan.ahead(posts, scroll, link, webp: Pictures.readsWebp))
+            if LoadPlan.needsMore(posts.count, scroll, link, Device.appetite) { Task { await model.more() } }
+            await Loader.shared.plan(LoadPlan.ahead(posts, scroll, link, webp: Pictures.readsWebp, Device.appetite))
             // The very next ones are drawn already, too: a file alone is still a moment of nothing.
-            guard scroll.speed <= 2, let visible = scroll.visible else { return }
-            let next = scroll.isForward ? Array(posts.dropFirst(visible.upperBound + 1).prefix(3)) : posts.prefix(visible.lowerBound).suffix(3).reversed()
+            let appetite = Device.appetite
+            guard scroll.speed <= appetite.flick, let visible = scroll.visible else { return }
+            let next = scroll.isForward ? Array(posts.dropFirst(visible.upperBound + 1).prefix(appetite.drawnSmall)) : posts.prefix(visible.lowerBound).suffix(appetite.drawnSmall).reversed()
             for post in next {
                 if Task.isCancelled { return }
                 if let small = post.small(webp: Pictures.readsWebp) { if let image = try? await Pictures.shared.image(small, Pictures.smallPixels, .aheadSmall) { Washes.shared.learn(post.id, image) } }
             }
-            for post in next.prefix(link.isFast ? 2 : 1) where !link.isSaving {
+            for post in next.prefix(link.isFast(appetite) ? appetite.drawnLarge : 1) where !link.isSaving {
                 if Task.isCancelled { return }
-                if let still = post.still(webp: Pictures.readsWebp) { _ = try? await Pictures.shared.image(still, Card.pixels(post), .aheadLarge) }
+                if let still = post.still(webp: Pictures.readsWebp, for: Device.appetite) { _ = try? await Pictures.shared.image(still, Card.pixels(post), .aheadLarge) }
             }
         }
     }

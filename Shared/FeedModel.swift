@@ -211,7 +211,7 @@ final class FeedModel: ObservableObject {
         guard let feed else { return }
         state = .loading
         do {
-            let (page, next) = try await Session.shared.site.posts(feed, page: nil)
+            let (page, next) = try await Session.shared.site.posts(feed, page: nil, limit: Device.page)
             guard isCurrent(this) else { return }
             loadedAt = Date()
             isOffline = false
@@ -219,11 +219,10 @@ final class FeedModel: ObservableObject {
             if byHand || isAtTop || posts.isEmpty {
                 arrived = nil
                 renew(page, next)
-                if byHand, new > 0 { Haptics.play(.success) }
             } else {
                 // Nothing is put in above somebody who reads.
                 arrived = new > 0 ? (new, page, next) : nil
-                if !list.isFresh { list.goOn(from: feed.page(afterRemembered: list.all.map(\.id))) }
+                if !list.isFresh { list.goOn(from: feed.page(afterRemembered: list.all.map(\.id), limit: Device.page)) }
             }
             store()
             if only == .all { Lists.shared.learn(feed, page.filter { !Session.shared.blacklist.hides($0) && $0.isAvailable }) }
@@ -238,7 +237,7 @@ final class FeedModel: ObservableObject {
         state = .loading
         do {
             for _ in 0..<5 {
-                let (page, next) = try await Session.shared.site.posts(feed, page: list.next)
+                let (page, next) = try await Session.shared.site.posts(feed, page: list.next, limit: Device.page)
                 guard isCurrent(this) else { return }
                 if list.append(page, next: next) > 0 || !hasMore { break }
             }
@@ -257,9 +256,9 @@ final class FeedModel: ObservableObject {
     private func store() {
         guard let cache, !list.all.isEmpty else { return }
         let at = place.flatMap { place in list.all.firstIndex { $0.id == place } } ?? 0
-        let end = min(list.all.count, max(40, at + 30))
+        let end = min(list.all.count, max(Device.page, at + 30))
         // Too far down to be kept: then it begins at the top again.
-        let posts = Kept(posts: Array(list.all.prefix(min(end, 400))), place: at < 380 ? place : nil, newest: list.all.map(\.id).max(), at: Date())
+        let posts = Kept(posts: Array(list.all.prefix(min(end, Device.page * 10))), place: at < Device.page * 10 - 20 ? place : nil, newest: list.all.map(\.id).max(), at: Date())
         Task.detached(priority: .utility) {
             guard let data = try? JSONEncoder().encode(posts) else { return }
             try? FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)

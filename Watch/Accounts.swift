@@ -143,13 +143,13 @@ struct StorageView: View {
             SectionName("Keep seen posts, at most")
             Choice(options: Store.sizes.map { (Int($0), $0 >= 1_000_000_000 ? "\($0 / 1_000_000_000) GB" : "\($0 / 1_000_000)") }, value: $limit)
             Text("What you have not looked at for the longest time goes first. Downloads are never touched.").font(.footnote).foregroundStyle(Color.wordsSecond).padding(.horizontal, 10).padding(.vertical, 6)
-            Button { Pictures.shared.clear(); cached = 0; Haptics.play(.success) } label: { RowLabel(image: "trash", title: "Clear seen posts", color: .down).pane() }.disabled(cached == 0).accessibilityIdentifier("storage.clear")
+            Button { Pictures.shared.clear(); cached = 0 } label: { RowLabel(image: "trash", title: "Clear seen posts", color: .down).pane() }.disabled(cached == 0).accessibilityIdentifier("storage.clear")
             if !largest.isEmpty {
                 SectionName("Largest downloads")
                 ForEach(spots("large", largest.map(\.id))) { spot in
                     let at = spot.at
                     let id = largest[at].id
-                    Button { if picked.remove(id) == nil { picked.insert(id) }; Haptics.play(.click) } label: {
+                    Button { if picked.remove(id) == nil { picked.insert(id) } } label: {
                         HStack(spacing: 8) {
                             Color.clear.frame(width: 56, height: 40).overlay { SavedPicture(post: largest[at].post, pixels: 130) }.clipShape(RoundedRectangle(cornerRadius: 8))
                             Text(megabytes(largest[at].bytes)).font(.body.weight(.semibold).monospacedDigit()).foregroundStyle(Color.words)
@@ -160,7 +160,7 @@ struct StorageView: View {
                     }
                 }
                 if !picked.isEmpty {
-                    Button { for id in picked { if let post = library.shelf.items[id]?.post { library.remove(post) } }; picked = []; Haptics.play(.success) } label: {
+                    Button { for id in picked { if let post = library.shelf.items[id]?.post { library.remove(post) } }; picked = [] } label: {
                         RowLabel(image: "trash", title: "Remove \(picked.count), \(megabytes(library.entries(Array(picked)).reduce(0) { $0 + $1.bytes }))", color: .down).pane()
                     }
                     .padding(.top, 4)

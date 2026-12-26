@@ -136,7 +136,7 @@ struct Viewer: View {
     }
 
     private func move(_ by: Int) {
-        guard player.canStep(by) else { return Haptics.play(.click) }
+        guard player.canStep(by) else { return }
         withAnimation(.easeOut(duration: 0.15)) { player.step(by) }
     }
 
@@ -144,7 +144,6 @@ struct Viewer: View {
         guard !isClosing, !showsPanel else { return }
         hasHeld = 2
         tells = false
-        Haptics.play(.click)
         showsPanel = true
     }
 
@@ -187,7 +186,7 @@ private struct PhotoPage: View {
 
     private var url: URL? {
         if let saved = Library.shared.file(for: post) { return saved }
-        return isSharp ? post.original.url : post.still(webp: Pictures.readsWebp) ?? post.original.url
+        return isSharp ? post.original.url : post.still(webp: Pictures.readsWebp, for: Device.appetite) ?? post.original.url
     }
 
     var body: some View {
@@ -245,7 +244,7 @@ private struct VideoPage: View {
         ZStack {
             VideoPlayer(player: player.player).ignoresSafeArea()
             if player.loading {
-                RemotePicture(url: Library.shared.poster(for: player.post) ?? player.post.still(webp: Pictures.readsWebp), small: player.post.small(webp: Pictures.readsWebp), pixels: 700, mode: .fit)
+                RemotePicture(url: Library.shared.poster(for: player.post) ?? player.post.still(webp: Pictures.readsWebp, for: Device.appetite), small: player.post.small(webp: Pictures.readsWebp), pixels: 700, mode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.black)
                     .ignoresSafeArea()
@@ -410,7 +409,7 @@ private struct ListenModes: View {
     var body: some View {
         HStack(spacing: 2) {
             if let play = player.play { QueueModes(play: play) }
-            Button { player.nextSleep(); Haptics.play(.click) } label: { mode(asleep.0, asleep.1, player.sleep != .off).pane(player.play == nil ? .bottom : [], .white.opacity(0.12)) }
+            Button { player.nextSleep() } label: { mode(asleep.0, asleep.1, player.sleep != .off).pane(player.play == nil ? .bottom : [], .white.opacity(0.12)) }
                 .accessibilityLabel("Sleep timer").accessibilityValue(asleep.1 ?? (player.sleep == .off ? "Off" : "At the end of this video")).accessibilityIdentifier("listen.sleep")
             if player.play != nil {
                 Button(action: showQueue) { mode("list.triangle", nil, false).pane(.bottomRight, .white.opacity(0.12)) }.accessibilityLabel("Up next").accessibilityIdentifier("listen.queue")
@@ -430,9 +429,9 @@ private struct ListenModes: View {
 private struct QueueModes: View {
     @ObservedObject var play: PlayContext
     var body: some View {
-        Button { play.queue.shuffle(!play.queue.shuffles); Haptics.play(.click) } label: { mode("shuffle", nil, play.queue.shuffles).pane(.bottomLeft, .white.opacity(0.12)) }
+        Button { play.queue.shuffle(!play.queue.shuffles) } label: { mode("shuffle", nil, play.queue.shuffles).pane(.bottomLeft, .white.opacity(0.12)) }
             .accessibilityLabel("Shuffle").accessibilityAddTraits(play.queue.shuffles ? .isSelected : []).accessibilityIdentifier("listen.shuffle")
-        Button { play.queue.again = play.queue.again == .all ? .one : play.queue.again == .one ? .off : .all; Haptics.play(.click) } label: { mode(play.queue.again == .one ? "repeat.1" : "repeat", nil, play.queue.again != .off).pane([], .white.opacity(0.12)) }
+        Button { play.queue.again = play.queue.again == .all ? .one : play.queue.again == .one ? .off : .all } label: { mode(play.queue.again == .one ? "repeat.1" : "repeat", nil, play.queue.again != .off).pane([], .white.opacity(0.12)) }
             .accessibilityLabel("Repeat").accessibilityValue(play.queue.again == .all ? "The list" : play.queue.again == .one ? "This video" : "Off").accessibilityIdentifier("listen.repeat")
     }
 }

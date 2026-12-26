@@ -90,7 +90,7 @@ private struct SwipeBack: ViewModifier {
                 .onChanged { value in
                     if isSideways(value) { SwipeGuard.begin() } else { SwipeGuard.end() }
                     let far = isSideways(value) && value.translation.width > Self.enough
-                    if far != isFar { isFar = far; if far { Haptics.play(.click) } }
+                    if far != isFar { isFar = far; if far { Haptics.play(.passed) } }
                 }
                 .onEnded { value in
                     SwipeGuard.end()
@@ -148,7 +148,7 @@ final class Pull: ObservableObject {
     fileprivate func apply(_ effects: PullMachine.Effects, _ refresh: () -> Void) {
         if abs(machine.progress - progress) > 0.01 || (machine.progress != progress && [0, 1].contains(machine.progress)) { progress = machine.progress }
         if isReady != machine.isReady { isReady = machine.isReady }
-        if effects.contains(.click) { Haptics.play(.click) }
+        if effects.contains(.click) { Haptics.play(.passed) }
         if effects.contains(.stopClock) { clock?.cancel() }
         if effects.contains(.startClock) {
             clock?.cancel()
