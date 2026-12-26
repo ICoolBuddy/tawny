@@ -32,6 +32,7 @@ final class Library: ObservableObject {
     private var writing: Task<Void, Never>?
     /// Its files are between two names at times.
     private var busy: Int?
+    private var meter = LoadMeter()
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpAdditionalHeaders = ["User-Agent": Site.agent]
@@ -248,7 +249,8 @@ final class Library: ObservableObject {
                     try? await Task.sleep(for: .seconds(2))
                 }
             }
-            progress[entry.id] = nil
+            // A break in the connection is no reason to begin the bar again.
+            if shelf.items[entry.id].map({ $0.stage != entry.stage || $0.problem != nil }) ?? true { progress[entry.id] = nil }
         }
         if shelf.pending == nil { isWaitingForNetwork = false }
     }
@@ -322,18 +324,20 @@ final class Library: ObservableObject {
         #endif
         if !FileManager.default.fileExists(atPath: part.path) { FileManager.default.createFile(atPath: part.path, contents: nil) }
         var total = expected, isSure = false
+        // Begun anew, not gone on with: the bar of the same file from before does not count.
+        if progress[id] == nil { meter.restart() }
         while true {
             guard shelf.items[id] != nil else { return part }
             let done = Self.size(part)
             if total > 0 {
-                progress[id] = min(1, Double(done) / Double(total))
+                progress[id] = meter.part(of: name, done: done, total: total, finished: Courier.pieces())
                 if done == total { return part }
                 if let piece = Courier.piece(of: name, at: done, total: total) {
                     try await Task.detached { try Self.join(piece, to: part, at: done) }.value
                     continue
                 }
-                if let received = await Courier.shared.progress(of: name, at: done, total: total) {
-                    progress[id] = min(1, Double(done + received) / Double(total))
+                if let running = await Courier.shared.progress(of: name, at: done, total: total) {
+                    progress[id] = meter.part(of: name, done: done, total: total, finished: Courier.pieces(), running: running)
                     try await Task.sleep(for: .seconds(1))
                     continue
                 }
@@ -359,6 +363,7 @@ final class Library: ObservableObject {
                 if isSure { throw Trouble.gone }
                 isSure = true
                 total = 0
+                meter.restart()
                 try Data().write(to: part)
             case 403, 404, 410: throw Trouble.gone
             default: throw URLError(.badServerResponse)

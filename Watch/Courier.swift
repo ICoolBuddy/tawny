@@ -73,21 +73,21 @@ final class Courier: NSObject, URLSessionDownloadDelegate {
         }
     }
 
-    nonisolated private static func pieces() -> [Piece] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).compactMap { Piece(fileName: $0) } }
+    nonisolated static func pieces() -> [Piece] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).compactMap { Piece(fileName: $0) } }
 
     nonisolated static func piece(of file: String, at place: Int64, total: Int64) -> Piece? {
         pieces().filter { $0.file == file && $0.total == total && $0.covers(place) }.max { $0.end < $1.end }
     }
 
-    /// Bytes the system has loaded of the piece at `place`; nil when the app should load on by itself. A piece that has not begun or stands still is taken back while the app is on screen.
-    func progress(of file: String, at place: Int64, total: Int64) async -> Int64? {
+    /// What the system is loading of the file, when the piece at `place` is among it; nil when the app should load on by itself. A piece that has not begun or stands still is taken back while the app is on screen.
+    func progress(of file: String, at place: Int64, total: Int64) async -> [(piece: Piece, received: Int64)]? {
         let all = await running().filter { $0.piece.file == file }
         for old in all where old.piece.total != total || old.piece.end <= place { old.task.cancel() }
         guard let now = all.first(where: { $0.piece.total == total && $0.piece.covers(place) }) else { return nil }
         let received = now.task.countOfBytesReceived
         if watched[file]?.piece != now.piece || watched[file]?.received != received { watched[file] = (now.piece, received, Date()) }
         let stands = watched[file].map { Date().timeIntervalSince($0.since) > 15 } ?? false
-        if received > 0, !stands { return received }
+        if received > 0, !stands { return all.filter { $0.piece.total == total }.map { ($0.piece, $0.task.countOfBytesReceived) } }
         if !isAway { now.task.cancel() }
         return nil
     }
