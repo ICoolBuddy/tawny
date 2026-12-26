@@ -113,7 +113,7 @@ struct LibraryView: View {
         .confirmationDialog(question, isPresented: $asks, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
                 library.remove(chosen.map(\.post))
-                withAnimation(.snappy) { picking = nil }
+                withAnimation(.snappy) { self.picking = nil }
             }
         }
     }
