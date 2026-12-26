@@ -60,7 +60,7 @@ final class SiteTests: XCTestCase {
         XCTAssertEqual(next, .before(99))
         let request = try XCTUnwrap(recorder.requests.first)
         XCTAssertEqual(request.url?.absoluteString, "https://e621.net/posts.json?mode=extended&limit=40&tags=search:subscriptions")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Tawny/0.3 (personal viewer)")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Tawny/0.4 (personal viewer)")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Basic bWU6aw==")
     }
 

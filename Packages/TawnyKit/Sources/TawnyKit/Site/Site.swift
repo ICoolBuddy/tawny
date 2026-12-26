@@ -34,7 +34,7 @@ public enum SiteError: Error, Equatable, Sendable {
     case format
 }
 
-public struct Account: Decodable, Sendable, Equatable {
+public struct Account: Codable, Sendable, Equatable {
     public var id: Int?
     public var name: String?
     public var blacklisted_tags: String?
@@ -104,7 +104,7 @@ public struct Site: Sendable {
     private let base: URL
     private let pace: Pace
     private let transport: Transport
-    public static let agent = "Tawny/0.3 (personal viewer)"
+    public static let agent = "Tawny/0.4 (personal viewer)"
 
     public init(login: Login?, base: URL = URL(string: "https://e621.net")!, pace: Pace = Pace(), transport: @escaping Transport = Site.network) {
         self.login = login

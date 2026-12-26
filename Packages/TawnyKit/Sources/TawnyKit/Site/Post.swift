@@ -8,6 +8,8 @@ public struct Post: Codable, Identifiable, Hashable, Sendable {
         public var url: URL?
         public var width: Int
         public var height: Int
+        /// The same picture in a form that is 40 % smaller.
+        public var webp: URL?
     }
 
     public struct Video: Codable, Hashable, Sendable {
@@ -54,6 +56,8 @@ public struct Post: Codable, Identifiable, Hashable, Sendable {
     public var parent: Int?
     public var children: [Int]
     public var uploader: Int?
+    /// False: the site made no version for screens, and what it calls one is the original.
+    public var hasSample: Bool?
 
     public var allTags: Set<String> { Set(tags.values.joined()) }
     public var artists: [String] {
@@ -83,7 +87,7 @@ public struct Post: Codable, Identifiable, Hashable, Sendable {
 extension Post {
     private enum Key: String, CodingKey {
         case id, createdAt, ext, size, duration, original, preview, sample, originalVideo, mp4s, rating, tags, score, up, down, hasNotes, uploaderName, favourites, isFavourite, vote, comments, isDeleted
-        case description, sources, pools, parent, children, uploader
+        case description, sources, pools, parent, children, uploader, hasSample
     }
 
     public init(from decoder: Decoder) throws {
@@ -95,17 +99,17 @@ extension Post {
                   rating: read(.rating, .explicit), tags: read(.tags, [:]), score: read(.score, 0), up: read(.up, 0), down: read(.down, 0), hasNotes: read(.hasNotes, false),
                   uploaderName: maybe(.uploaderName), favourites: read(.favourites, 0), isFavourite: read(.isFavourite, false), vote: read(.vote, 0), comments: read(.comments, 0),
                   isDeleted: read(.isDeleted, false), description: read(.description, ""), sources: read(.sources, []), pools: read(.pools, []), parent: maybe(.parent),
-                  children: read(.children, []), uploader: maybe(.uploader))
+                  children: read(.children, []), uploader: maybe(.uploader), hasSample: maybe(.hasSample))
     }
 }
 
 /// What the site sends. Only a missing id or file block makes a post unreadable; the rest has a sensible empty value.
 struct RawPost: Decodable {
     struct Files: Decodable {
-        struct Meta: Decodable { var ext: String, size: Int?, duration: Double? }
+        struct Meta: Decodable { var ext: String, size: Int?, duration: Double?, has_sample: Bool? }
         struct Image: Decodable {
-            var width: Int?, height: Int?, url: URL?, jpg: URL?
-            var picture: Post.Picture? { width.flatMap { w in height.map { .init(url: url ?? jpg, width: w, height: $0) } } }
+            var width: Int?, height: Int?, url: URL?, jpg: URL?, webp: URL?
+            var picture: Post.Picture? { width.flatMap { w in height.map { .init(url: url ?? jpg, width: w, height: $0, webp: webp) } } }
         }
         struct Movie: Decodable {
             var url: URL?, width: Int?, height: Int?, size: Int?, codec: String?
@@ -162,7 +166,7 @@ struct RawPost: Decodable {
                     score: stats?.score?.total ?? 0, up: stats?.score?.up ?? 0, down: stats?.score?.down ?? 0, hasNotes: has?.value?.notes ?? false, uploaderName: uploader_name,
                     favourites: stats?.fav_count ?? 0, isFavourite: stats?.is_favorited ?? false, vote: stats?.vote ?? 0,
                     comments: stats?.comment_count ?? 0, isDeleted: flags?.deleted ?? false, description: description ?? "", sources: sources ?? [],
-                    pools: pools ?? [], parent: relationships?.parent_id, children: relationships?.children ?? [], uploader: uploader_id)
+                    pools: pools ?? [], parent: relationships?.parent_id, children: relationships?.children ?? [], uploader: uploader_id, hasSample: files.meta.has_sample)
     }
 }
 
