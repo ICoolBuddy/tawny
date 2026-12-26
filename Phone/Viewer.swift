@@ -36,9 +36,18 @@ struct Viewer: View {
     let go: (Route) -> Void
     @ObservedObject private var list: FeedModel
     @ObservedObject private var play = Playback.shared
+    @ObservedObject private var sound = Sound.shared
     @State private var at: Int?
     @State private var isBare = false
+    /// The controls went by themselves, not by a tap: the next post begins with them again.
+    @State private var wentAlone = false
+    @State private var touches = 0
+    @State private var hasMenu = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var speaks
     @State private var isZoomed = false
+    @State private var isMoving = false
+    @State private var stand = Stand(x: 0, width: 0)
+    @State private var straightening: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var height
 
@@ -56,30 +65,41 @@ struct Viewer: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+            ScrollViewReader { pages in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(list.posts) { post in
-                        ViewerPage(post: post, isOn: post.id == at, isZoomed: $isZoomed, list: list) { withAnimation(.easeOut(duration: 0.2)) { isBare.toggle() } }.containerRelativeFrame([.horizontal, .vertical])
+                        ViewerPage(post: post, isOn: post.id == at, isZoomed: $isZoomed, list: list) { hasMenu = false; wentAlone = false; withAnimation(.easeOut(duration: 0.2)) { isBare.toggle() } }.containerRelativeFrame([.horizontal, .vertical])
                     }
                 }
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.paging).scrollPosition(id: $at).scrollIndicators(.hidden).scrollDisabled(isZoomed)
+            // Growing out of the list it sometimes ends at the first post, under the name of the right one.
+            .onScrollPhaseChange { _, now in isMoving = now != .idle; if !isMoving { straighten(pages) } }
+            .onScrollGeometryChange(for: Stand.self) { Stand(x: $0.contentOffset.x, width: $0.containerSize.width) } action: { _, now in stand = now; straighten(pages) }
             .ignoresSafeArea()
             // On the list only: around everything it would replace the names of the buttons.
             .accessibilityIdentifier("viewer")
+            }
         }
-        .overlay(alignment: .top) { if !isBare { top } }
-        .overlay(alignment: .bottom) { if !isBare { bottom } }
+        .overlay { if !isBare, post.kind == .video { middle.transition(.opacity) } }
+        .overlay(alignment: .top) { if !isBare { top.simultaneousGesture(TapGesture().onEnded { touches += 1 }).transition(.opacity) } }
+        .overlay(alignment: .bottom) { if !isBare { bottom.simultaneousGesture(TapGesture().onEnded { touches += 1 }).transition(.opacity) } }
+        .task(id: Calm(post: post.id, isBare: isBare, goes: play.isPlaying && !play.isLoading, touches: touches, waits: play.isScrubbing || hasMenu)) { await vanish() }
         .statusBarHidden(isBare)
         .persistentSystemOverlays(isBare ? .hidden : .automatic)
-        .onAppear { orient() }
-        .onChange(of: post.id) { _, _ in orient() }
+        .onAppear { play.shown(); orient() }
+        .onChange(of: post.id) { _, _ in
+            orient()
+            hasMenu = false
+            if wentAlone { wentAlone = false; withAnimation(.easeOut(duration: 0.2)) { isBare = false } }
+        }
         .onChange(of: at) { _, now in
             guard let now, let place = list.posts.firstIndex(where: { $0.id == now }) else { return }
             list.lastOpened = now
             if place + 6 > list.posts.count { Task { await list.more() } }
-            let next = list.posts.dropFirst(place + 1).prefix(2).compactMap { $0.still(webp: Pictures.readsWebp) }
+            let next = list.posts.dropFirst(place + 1).prefix(2).compactMap { $0.still(webp: Pictures.readsWebp, for: Device.appetite) }
             Task { await Loader.shared.plan(next.map { Want($0, .aheadLarge) }) }
         }
         // Another video began by itself: the end of this one, or the headphones.
@@ -90,49 +110,95 @@ struct Viewer: View {
         .onDisappear { closed() }
     }
 
-    /// Above the bar: in the wide view the controls stay down with the thumbs instead of the bar of the post.
-    @ViewBuilder private var bottom: some View {
-        if post.kind == .video {
-            if isWide {
-                WideBar(post: post, play: play).padding(.horizontal, 14).padding(.bottom, 6)
-            } else {
-                VStack(spacing: 3) {
-                    VideoControls(post: post, play: play)
-                    PostBar(post: post)
-                }
-                .padding(.horizontal, 8)
-            }
-        } else {
-            PostBar(post: post).padding(.horizontal, 8)
+    private struct Stand: Equatable { let x: CGFloat, width: CGFloat }
+
+    /// Nobody drags it, and it stands at another post than the one it names: there, without a movement.
+    private func straighten(_ pages: ScrollViewProxy) {
+        straightening?.cancel()
+        guard !isMoving else { return }
+        straightening = Task {
+            // A finger or an animation that is about to begin says so first.
+            try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled, !isMoving, stand.width > 0, let at, let place = list.posts.firstIndex(where: { $0.id == at }), abs(stand.x - CGFloat(place) * stand.width) > 1 else { return }
+            Log.add("viewer: put right")
+            pages.scrollTo(at, anchor: .leading)
         }
+    }
+
+    /// Anything in here that changes starts the time anew.
+    private struct Calm: Equatable { let post: Int, isBare: Bool, goes: Bool, touches: Int, waits: Bool }
+
+    /// While a video plays and nobody touches anything, its controls go after three seconds. A tap brings them back.
+    private func vanish() async {
+        guard post.kind == .video, !isBare, play.isPlaying, !play.isLoading, play.failed == nil, !play.isScrubbing, !hasMenu, !speaks else { return }
+        #if DEBUG
+        // The tests are slower than that; one of them asks for it.
+        if Demo.isOn, !UserDefaults.standard.bool(forKey: "TawnyDemoVanish") { return }
+        #endif
+        try? await Task.sleep(for: .seconds(3))
+        guard !Task.isCancelled else { return }
+        wentAlone = true
+        withAnimation(.easeOut(duration: 0.35)) { isBare = true }
+    }
+
+    /// In the middle, where both thumbs reach.
+    @ViewBuilder private var middle: some View {
+        if play.post?.id == post.id, play.failed == nil {
+            HStack(spacing: 40) {
+                skip("gobackward.10", "Back 10 seconds", -10)
+                Button { play.toggle(); touches += 1 } label: {
+                    Image(systemName: play.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 30, weight: .bold)).contentTransition(.symbolEffect(.replace)).foregroundStyle(Color.words)
+                        .frame(width: 72, height: 72).glassEffect(.regular.interactive(), in: Circle()).contentShape(Circle())
+                }
+                .accessibilityLabel(play.isPlaying ? "Pause" : "Play").accessibilityIdentifier("video.toggle")
+                skip("goforward.10", "Forward 10 seconds", 10)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func skip(_ image: String, _ label: String, _ by: Double) -> some View {
+        Button { play.skip(by); touches += 1 } label: {
+            Image(systemName: image).font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.words).frame(width: 52, height: 52).glassEffect(.regular.interactive(), in: Circle()).contentShape(Circle())
+        }
+        .accessibilityLabel(label)
+    }
+
+    /// The foot of the post as in the lists, then the time. Sideways only the time: there is no room to spare.
+    private var bottom: some View {
+        VStack(spacing: 0) {
+            if !isWide {
+                PostHead(post: post, follows: true) { go($0) }
+                PostActions(post: post, menu: { hasMenu = $0; if !$0 { touches += 1 } }, listen: { play.listen(to: list, first: post); Door.shared.waits = true; dismiss() }) { go($0) }
+            }
+            if post.kind == .video { Timeline(play: play).frame(height: 44).padding(.horizontal, 16) }
+        }
+        .padding(.top, 30).padding(.bottom, 4)
+        .background { LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .center).ignoresSafeArea().allowsHitTesting(false) }
     }
 
     private var top: some View {
         HStack(spacing: 4) {
-            Button { dismiss() } label: { round("xmark") }.accessibilityLabel("Close").accessibilityIdentifier("viewer.close")
+            Button { dismiss() } label: { icon("xmark").glassEffect(.regular.interactive(), in: Circle()) }.accessibilityLabel("Close").accessibilityIdentifier("viewer.close")
             Spacer(minLength: 2)
-            Button { go(.post(post)) } label: {
-                HStack(spacing: 6) { Text(post.artists.first.map(readable) ?? "Post").font(.subheadline.weight(.semibold)).lineLimit(1); Image(systemName: "chevron.right").font(.caption.weight(.bold)) }
-                    .foregroundStyle(Color.words).padding(.horizontal, 16).frame(height: 44).glassEffect(.regular.interactive())
-            }
-            .accessibilityHint("Opens the post").accessibilityIdentifier("viewer.post")
-            Spacer(minLength: 2)
-            if post.kind == .video, isWide {
-                RoutePicker().frame(width: 38, height: 38).glassEffect(.regular.interactive(), in: Circle()).accessibilityLabel("AirPlay").accessibilityIdentifier("video.airplay")
-                if play.canPiP {
-                    Button { play.togglePiP() } label: { round("pip.enter") }.accessibilityLabel("Picture in Picture").accessibilityIdentifier("video.pip")
+            if post.kind == .video {
+                HStack(spacing: 0) {
+                    if post.hasSound {
+                        Button { sound.isOn.toggle() } label: { icon(sound.isOn ? "speaker.wave.2.fill" : "speaker.slash.fill").contentTransition(.symbolEffect(.replace)) }.accessibilityLabel(sound.isOn ? "Sound off" : "Sound on").accessibilityIdentifier("video.mute")
+                    }
+                    RoutePicker().frame(width: 44, height: 44).accessibilityLabel("AirPlay").accessibilityIdentifier("video.airplay")
+                    if play.canPiP { Button { play.togglePiP() } label: { icon("pip.enter") }.accessibilityLabel("Picture in Picture").accessibilityIdentifier("video.pip") }
+                    Button { Orientation.turn(isWide ? .portrait : .landscapeRight, then: .allButUpsideDown) } label: { icon(isWide ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }
+                        .accessibilityLabel(isWide ? "Portrait" : "Wide view").accessibilityIdentifier("video.rotate")
                 }
+                .padding(.horizontal, 4).glassEffect(.regular.interactive(), in: Capsule())
             }
-            Menu {
-                if Playback.canListen(to: post) { Button("Sound only", systemImage: "headphones") { play.listen(to: list, first: post); Door.shared.waits = true; dismiss() } }
-                PostMenu(post: post)
-            } label: { round("ellipsis") }.accessibilityLabel("More").accessibilityIdentifier("viewer.more")
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 14).padding(.top, 4)
     }
 
-    private func round(_ image: String) -> some View { Image(systemName: image).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.words).frame(width: 44, height: 44).glassEffect(.regular.interactive(), in: Circle()).contentShape(Circle()) }
+    private func icon(_ image: String) -> some View { Image(systemName: image).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.words).frame(width: 44, height: 44).contentShape(Rectangle()) }
 
     /// Only the video is ever sideways; every other page turns the phone upright again.
     private func orient() {
@@ -140,9 +206,9 @@ struct Viewer: View {
         else if Orientation.allowed != .portrait { Orientation.turn(.portrait) }
     }
 
-    /// A paused video leaves nothing behind when the large view closes; a playing one goes on above the tabs.
+    /// The video stops with its picture. Sound without a picture is what "Sound only" is for.
     private func closed() {
-        if post.kind == .video, let playing = play.post, playing.id == post.id, !play.isPlaying { play.stop() }
+        play.closed()
         if Orientation.allowed != .portrait { Orientation.turn(.portrait) }
     }
 }
@@ -228,7 +294,7 @@ private struct ZoomPicture: UIViewRepresentable {
 
         func load(_ post: Post, into view: Zoomer) {
             view.aspect = CGFloat(min(20, max(0.05, post.aspect)))
-            let saved = Library.shared.file(for: post), still = saved ?? post.still(webp: Pictures.readsWebp) ?? post.original.url
+            let saved = Library.shared.file(for: post), still = saved ?? post.still(webp: Pictures.readsWebp, for: Device.appetite) ?? post.original.url
             view.picture.image = still.flatMap { Pictures.shared.cached($0, Card.pixels(post)) } ?? post.small(webp: Pictures.readsWebp).flatMap { Pictures.shared.cached($0, Pictures.smallPixels) }
             loading = Task {
                 if view.picture.image == nil, let small = post.small(webp: Pictures.readsWebp), let image = try? await Pictures.shared.image(small, Pictures.smallPixels, .shownSmall), view.picture.image == nil { view.picture.image = image }
@@ -271,6 +337,10 @@ private struct VideoPage: View {
     @ObservedObject private var play = Playback.shared
     @State private var shown: Skip?
     @State private var turns = 0
+    @State private var jumps = Jumps()
+    @State private var isSeen = false
+    @State private var isFast = false
+    @GestureState private var isHeld = false
 
     private struct Skip: Equatable { let by: Int, id: Int }
 
@@ -278,13 +348,13 @@ private struct VideoPage: View {
         ZStack {
             PostPicture(post: post, url: Library.shared.poster(for: post), mode: .fit).aspectRatio(max(0.2, post.aspect), contentMode: .fit)
             if play.post?.id == post.id {
-                VideoSurface(player: play.player) { play.attach($0) }
+                VideoSurface(player: play.player, ready: { isSeen = $0 }, attach: { play.attach($0) })
                     .aspectRatio(max(0.2, post.aspect), contentMode: .fit)
-                    .accessibilityIdentifier("video.\(post.id)")
-                if play.isLoading { ProgressView().tint(.white).accessibilityLabel("Loading the video") }
+                    .accessibilityElement().accessibilityLabel("Video").accessibilityValue(isSeen ? "Shown" : "Not yet").accessibilityIdentifier("video.\(post.id)")
+                if play.isLoading { ProgressView().tint(.white).accessibilityLabel("Loading the video").offset(y: 70) }
             }
         }
-        .overlay { HStack(spacing: 0) { half(-10); half(10) } }
+        .overlay { HStack(spacing: 0) { half(-10); half(10) }.ignoresSafeArea() }
         .overlay {
             if let failed = play.failed, play.post?.id == post.id {
                 VStack(spacing: 8) {
@@ -293,6 +363,16 @@ private struct VideoPage: View {
                 }
                 .padding(16).background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
+        }
+        .overlay(alignment: .top) {
+            if isFast { Label("2×", systemImage: "forward.fill").font(.subheadline.weight(.bold)).foregroundStyle(Color.words).padding(.horizontal, 14).frame(height: 34).background(.black.opacity(0.6), in: Capsule()).padding(.top, 120).allowsHitTesting(false) }
+        }
+        .onChange(of: isHeld) { _, held in
+            let on = held && play.isPlaying && play.post?.id == post.id
+            guard on != isFast else { return }
+            isFast = on
+            play.hurry(on)
+            if on { Haptics.play(.tick) }
         }
         .onAppear { if isOn { play.open(post, in: list) } }
         .onChange(of: isOn) { _, on in
@@ -312,15 +392,16 @@ private struct VideoPage: View {
 
     private func half(_ by: Int) -> some View {
         Color.clear.contentShape(Rectangle())
-            .gesture(TapGesture(count: 2).exclusively(before: TapGesture(count: 1)).onEnded { value in
+            .gesture(LongPressGesture(minimumDuration: 0.4).sequenced(before: DragGesture(minimumDistance: 0)).updating($isHeld) { value, held, _ in if case .second(true, _) = value { held = true } })
+            .simultaneousGesture(TapGesture(count: 2).exclusively(before: TapGesture(count: 1)).onEnded { value in
                 switch value {
                 case .first(_): jump(by)
                 case .second(_): tap()
                 }
             })
             .overlay {
-                if let shown, shown.by == by {
-                    Text(by > 0 ? "+10 s" : "−10 s").font(.headline.weight(.bold)).foregroundStyle(Color.words)
+                if let shown, (shown.by > 0) == (by > 0) {
+                    Text(shown.by > 0 ? "+\(shown.by) s" : "−\(-shown.by) s").font(.headline.weight(.bold)).foregroundStyle(Color.words)
                         .padding(.horizontal, 14).padding(.vertical, 7).background(.black.opacity(0.65), in: Capsule()).allowsHitTesting(false)
                 }
             }
@@ -328,29 +409,7 @@ private struct VideoPage: View {
 
     private func jump(_ by: Int) {
         turns += 1
-        shown = Skip(by: by, id: turns)
+        shown = Skip(by: jumps.add(by, at: Date().timeIntervalSinceReferenceDate), id: turns)
         play.skip(Double(by))
-        Haptics.play(.click)
-    }
-}
-
-/// Votes, heart and save, always in the same place: below the post and below the large picture.
-struct PostBar: View {
-    let post: Post
-    @ObservedObject private var marks = Marks.shared
-    @State private var beats = 0
-
-    var body: some View {
-        let on = marks.isFavourite(post)
-        HStack(spacing: 3) {
-            VotePanes(post: post, outer: .left, height: 60).frame(maxWidth: .infinity)
-            Button { if !on { beats += 1 }; marks.toggleFavourite(post) } label: {
-                VStack(spacing: 2) { HeartBeat(isOn: on, beats: beats, size: 22); Text(short(marks.favourites(post))).numerals(12).foregroundStyle(on ? Color.heartWords : .wordsSecond) }
-                    .frame(width: 66).frame(minHeight: 60).pane([], on ? Color.heartPane : .pane).animation(.easeOut(duration: 0.15), value: on)
-            }
-            .buttonStyle(.safe).accessibilityLabel("Favourite").accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("bar.favourite")
-            SavePane(post: post, outer: .right).frame(width: 78)
-        }
-        .background(Color.black, in: Outer.all.shape(26))
     }
 }

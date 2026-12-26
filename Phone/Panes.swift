@@ -69,7 +69,7 @@ struct Choice<Value: Hashable>: View {
         HStack(spacing: 3) {
             ForEach(options.indices, id: \.self) { at in
                 let on = options[at].0 == value
-                Button { value = options[at].0; Haptics.play(.click) } label: {
+                Button { value = options[at].0 } label: {
                     Text(options[at].1).font(.subheadline.weight(.semibold)).foregroundStyle(on ? Color.ink : .words).lineLimit(2).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .pane((at == 0 ? Outer.left : []).union(at == options.count - 1 ? .right : []), on ? Color.amber : .pane)
@@ -109,14 +109,15 @@ extension View {
     func privacyCover() -> some View { self }
 }
 
+/// Few, and each means something: a heart or a vote, a tile passed while sliding, something finished, something taken back.
 enum Haptics {
-    enum Kind { case click, success, failure }
+    enum Kind { case takenBack, finished, passed, tick }
     @MainActor static func play(_ kind: Kind) {
         guard Prefs.isOn(Prefs.haptics) else { return }
         switch kind {
-        case .click: UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        case .success: UINotificationFeedbackGenerator().notificationOccurred(.success)
-        case .failure: UINotificationFeedbackGenerator().notificationOccurred(.error)
+        case .takenBack: UINotificationFeedbackGenerator().notificationOccurred(.error)
+        case .finished: UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case .passed, .tick: UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
 }

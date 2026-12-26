@@ -71,7 +71,7 @@ struct ListenPage: View {
         VStack(spacing: 3) {
             HStack(spacing: 3) {
                 step("backward.fill", "Previous video", "listen.previous", .topLeft, -1)
-                Button { play.toggle(); Haptics.play(.click) } label: { Image(systemName: play.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 28, weight: .bold)).foregroundStyle(Color.ink).frame(maxWidth: .infinity, minHeight: 74).pane([], Color.amber) }
+                Button { play.toggle() } label: { Image(systemName: play.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 28, weight: .bold)).foregroundStyle(Color.ink).frame(maxWidth: .infinity, minHeight: 74).pane([], Color.amber) }
                     .accessibilityLabel(play.isPlaying ? "Pause" : "Play").accessibilityIdentifier("listen.toggle")
                 step("forward.fill", "Next video", "listen.next", .topRight, 1)
             }
@@ -96,16 +96,16 @@ struct ListenPage: View {
     }
 
     private func step(_ image: String, _ name: String, _ id: String, _ outer: Outer, _ by: Int) -> some View {
-        Button { play.step(by); Haptics.play(.click) } label: { Image(systemName: image).font(.system(size: 23, weight: .bold)).foregroundStyle(Color.words).frame(maxWidth: .infinity, minHeight: 74).pane(outer, .white.opacity(0.13)) }
+        Button { play.step(by) } label: { Image(systemName: image).font(.system(size: 23, weight: .bold)).foregroundStyle(Color.words).frame(maxWidth: .infinity, minHeight: 74).pane(outer, .white.opacity(0.13)) }
             .accessibilityLabel(name).accessibilityIdentifier(id)
     }
 
     private func mode(_ image: String, _ name: String, _ on: Bool, _ outer: Outer, _ run: @escaping () -> Void) -> some View {
-        Button { run(); Haptics.play(.click) } label: { PaneLabel(image: image, text: name, color: on ? .amber : .words, second: on ? .amber : .wordsSecond, height: 56).pane(outer, .white.opacity(0.1)) }
+        Button { run() } label: { PaneLabel(image: image, text: name, color: on ? .amber : .words, second: on ? .amber : .wordsSecond, height: 56).pane(outer, .white.opacity(0.1)) }
     }
 
     private func row(_ post: Post) -> some View {
-        Button { play.go(to: post.id); Haptics.play(.click) } label: {
+        Button { play.go(to: post.id) } label: {
             HStack(spacing: 13) {
                 Color.clear.frame(width: 86, height: 58).overlay { PostPicture(post: post, url: Library.shared.poster(for: post), pixels: 260) }.clipShape(RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 2) {
