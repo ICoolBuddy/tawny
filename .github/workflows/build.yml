@@ -157,7 +157,7 @@ jobs:
           - { part: play, tests: "testVideo testPostAndDownload testStorageAndMenu" }
           - { part: menu, tests: "testOtherScreens testSaveAListAndListen" }
           - { part: comic, tests: "testComic testSwipeBack testAccounts" }
-          - { part: lists, tests: "testPlaylists" }
+          - { part: lists, tests: "testPlaylists testDownloadsShowSideBySide" }
           - { part: panel, tests: "testPanel testSaveASearch" }
           - { part: custom, tests: "testTimelines testWhatStandsThereWhileLoading" }
           - { part: themes, tests: "testLook testThemes" }

@@ -195,6 +195,32 @@ final class WatchTests: XCTestCase {
         wait("library.listen")
     }
 
+    /// The first download takes long; the others show how far they are meanwhile, and are ready before it.
+    func testDownloadsShowSideBySide() {
+        launch("-TawnyDemoArrives", "YES")
+        wait("card.200")
+        thing("more").tap()
+        reach("save.10")
+        thing("save.10").tap()
+        XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 15), "it does not ask")
+        app.buttons["Save"].firstMatch.tap()
+        gone("options")
+        wait("card.200")
+        app.swipeRight()
+        wait("menu")
+        choose("Downloads")
+        func tiles(_ text: String) -> Int { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'saved.' AND label CONTAINS %@", text)).count }
+        var most = 0
+        for _ in 0..<12 where most < 3 { most = max(most, tiles("Loading, ")); usleep(400_000) }
+        shot("24 several on their way")
+        XCTAssertGreaterThanOrEqual(most, 3, "only the first one shows how far it is")
+        var ready = 0
+        for _ in 0..<40 where ready < 2 { ready = tiles(" MB") + tiles(" KB"); usleep(500_000) }
+        shot("25 later ones are ready")
+        XCTAssertGreaterThanOrEqual(ready, 2, "they wait for the first one")
+        XCTAssertGreaterThanOrEqual(tiles("Loading"), 1, "the first one was ready too soon to tell")
+    }
+
     /// The page the comic says it is on.
     @discardableResult
     private func waitForPage(line: UInt = #line, _ fits: (String) -> Bool) -> String {

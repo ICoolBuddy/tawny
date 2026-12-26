@@ -5,8 +5,10 @@ final class LoadTests: XCTestCase {
     /// A made-up server with a file of 1000 bytes, and one that misbehaves at some places.
     func testARoundOfPieces() async throws {
         let file = Data((0..<1000).map { UInt8($0 % 251) }), three: [Range<Int64>] = [100..<200, 200..<300, 300..<400]
-        func round(_ bad: [Int64: Int] = [:], short: Int64? = nil) async -> Round {
-            await Round.ask(three) { range in
+        func round(_ bad: [Int64: Int] = [:], short: Int64? = nil, swapped: Bool = false) async -> Round {
+            await Round.ask(three) { asked, _ in
+                // Two were handed each other's answer.
+                let range = swapped && asked.lowerBound != 200 ? (asked.lowerBound == 100 ? three[2] : three[0]) : asked
                 // The first one answers last.
                 try await Task.sleep(nanoseconds: UInt64(400 - range.lowerBound) * 50_000)
                 if let status = bad[range.lowerBound] {
@@ -23,6 +25,13 @@ final class LoadTests: XCTestCase {
         XCTAssertEqual(joined(good), file[100..<400])
         XCTAssertEqual(good.total, 1000)
         XCTAssertFalse(good.isCrowded || good.hasBreak)
+
+        let swapped = await round(swapped: true)
+        XCTAssertEqual(joined(swapped), file[100..<400])
+        // The first one's answer is missing altogether.
+        let lost = await round([100: 206], swapped: true)
+        XCTAssertEqual(lost.bytes, 0)
+        guard case .refused = lost.end else { return XCTFail("nothing can begin here") }
 
         // Nothing behind a gap may be used.
         let middle = await round([200: 0])
