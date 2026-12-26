@@ -15,13 +15,15 @@ struct HomeView: View {
     private var entry: Timelines.Entry { lists.timelines.entries.first { $0.id == page } ?? lists.timelines.entries[0] }
 
     var body: some View {
-        TabView(selection: $page) {
-            ForEach(lists.timelines.entries) { entry in FeedView(model: .of(entry.feed), again: entry.id == page ? again : 0).tag(entry.id) }
+        VStack(spacing: 0) {
+            HomeBar(page: $page, entry: entry)
+            TabView(selection: $page) {
+                ForEach(lists.timelines.entries) { entry in FeedView(model: .of(entry.feed), again: entry.id == page ? again : 0).tag(entry.id) }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea(edges: .bottom)
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        .ignoresSafeArea(edges: .bottom)
         .background(Color.black)
-        .safeAreaInset(edge: .top, spacing: 0) { HomeBar(page: $page, entry: entry) }
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: page) { _, now in UserDefaults.standard.set(now, forKey: "lastPage") }
         .onChange(of: lists.timelines) { _, new in if !new.entries.contains(where: { $0.id == page }) { page = new.entries[0].id } }

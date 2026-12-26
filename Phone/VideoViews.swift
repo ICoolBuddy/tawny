@@ -110,7 +110,7 @@ struct RotateButton: View {
 
 /// The play and pause pane, the same in either way up.
 struct PlayButton: View {
-    let play: Playback
+    @ObservedObject var play: Playback
     var width: CGFloat = 72
 
     var body: some View {
@@ -126,7 +126,7 @@ struct PlayButton: View {
 
 struct MuteButton: View {
     let post: Post
-    let play: Playback
+    @ObservedObject var play: Playback
     var width: CGFloat = 48
 
     var body: some View {
