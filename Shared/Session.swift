@@ -1,6 +1,5 @@
 import Foundation
 import TawnyKit
-import WatchKit
 
 enum Prefs {
     static let streamSide = "streamSide", atEnd = "atEnd", playsOn = "playsOn", originalSound = "originalSound", cacheSize = "cacheSize", haptics = "haptics", hasOpened = "hasOpened", hasHeld = "hasHeld"
@@ -52,10 +51,12 @@ final class Session: ObservableObject {
         }
         #endif
         open()
+        #if os(watchOS)
         Link.shared.loginChanged = { [weak self] there in
             guard let self else { return }
             if there { self.staysOut = false; self.hasToAsk = true; Task { await self.askPhone() } } else { self.signOut() }
         }
+        #endif
     }
 
     private func open() {
@@ -108,6 +109,7 @@ final class Session: ObservableObject {
         Task { await refresh() }
     }
 
+    #if os(watchOS)
     /// Nil when it worked, otherwise what to do about it.
     @discardableResult
     func askPhone() async -> String? {
@@ -136,6 +138,33 @@ final class Session: ObservableObject {
         case .away: return "Open Tawny on your iPhone and keep it near."
         }
     }
+    #else
+    /// The iPhone is where accounts are added; the Watch takes them from here.
+    func add(_ login: Login) -> Bool {
+        var new = book
+        new.add(login)
+        guard Vault.write(new) else { return false }
+        let isOther = book.current?.id != login.id
+        book = new
+        if isOther, isReady { Library.shared.forgetMarks() }
+        turnOn()
+        Task { await refresh() }
+        Link.shared.tellWatch(signedIn: true)
+        return true
+    }
+
+    func remove(_ name: String) {
+        var new = book
+        new.remove(name.lowercased())
+        guard Vault.write(new) else { notice = "The Keychain refused."; return }
+        Own.erase(name.lowercased())
+        Link.shared.tellWatch(signedIn: !new.isEmpty)
+        if new.isEmpty { return signOut() }
+        let isOther = new.current?.id != book.current?.id
+        book = new
+        if isOther { Library.shared.forgetMarks(); turnOn() } else { names = book.logins.map(\.name) }
+    }
+    #endif
 
     /// All accounts, on this Watch. Downloads stay.
     func signOut() {
@@ -184,7 +213,9 @@ final class Session: ObservableObject {
     /// The app is in front. The blacklist is kept on the site, so it is read again now and then.
     func refresh() async {
         if isLocked { open() }
+        #if os(watchOS)
         if hasToAsk, !staysOut { await askPhone() }
+        #endif
         guard isReady, Date().timeIntervalSince(refreshed) > 3600 else { return }
         refreshed = Date()
         let this = round, id = id
@@ -285,7 +316,7 @@ enum Own {
 
 func explain(_ error: Error) -> String {
     switch error as? SiteError {
-    case .login: "The site did not accept the login. Sign in again on the iPhone."
+    case .login: "The site did not accept the login. Sign in again\(Device.isPhone ? "." : " on the iPhone.")"
     case .refused(let reason): reason ?? "The site refused."
     case .notFound: "Not found."
     case .tooFast: "Too many requests. Wait a moment."

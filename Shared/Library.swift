@@ -1,6 +1,6 @@
 import AVFoundation
 import TawnyKit
-import WatchKit
+import SwiftUI
 
 /// Saved posts at the best quality the Watch can show. Pictures are the untouched original. A video is first the site's largest MP4, playable at once; then its original is loaded
 /// for the sound, which goes under the picture without being encoded again. What is saved and why is kept in `Shelf`.
@@ -156,7 +156,7 @@ final class Library: ObservableObject {
         guard mayWrite else { return }
         let now = shelf, index = index
         let done = await Task.detached(priority: .utility) { (try? JSONEncoder().encode(now).write(to: index, options: .atomic)) != nil }.value
-        if !done { Session.shared.notice = "The Watch could not save the list." }
+        if !done { Session.shared.notice = "The \(Device.name) could not save the list." }
     }
 
     /// The app leaves the screen: it may never come back to a write that waits.
@@ -227,12 +227,12 @@ final class Library: ObservableObject {
             } catch Trouble.gone {
                 update(entry.id) { if $0.stage == .sound { $0.stage = .done } else { $0.problem = "Not on the site any more" } }
             } catch Trouble.full {
-                update(entry.id) { if $0.stage == .sound { $0.stage = .done } else { $0.problem = "The Watch is full" } }
+                update(entry.id) { if $0.stage == .sound { $0.stage = .done } else { $0.problem = "The \(Device.name) is full" } }
             } catch {
                 guard shelf.items[entry.id] != nil else { busy = nil; sweep(); continue }
                 Log.add("download: \((error as NSError).domain) \((error as NSError).code)")
                 if (error as? CocoaError)?.code == .fileWriteOutOfSpace {
-                    update(entry.id) { if $0.stage == .sound { $0.stage = .done } else { $0.problem = "The Watch is full" } }
+                    update(entry.id) { if $0.stage == .sound { $0.stage = .done } else { $0.problem = "The \(Device.name) is full" } }
                 } else if let code = (error as? URLError)?.code, code != .badServerResponse {
                     broken += 1
                     isWaitingForNetwork = true

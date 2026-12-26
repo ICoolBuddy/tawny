@@ -431,17 +431,6 @@ struct PickVideos: View {
     }
 }
 
-struct Tick: View {
-    /// Nil: not ticked. 0: ticked without a number.
-    let number: Int?
-    var body: some View {
-        RoundedRectangle(cornerRadius: 7).fill(number == nil ? .black.opacity(0.4) : Color.amber)
-            .overlay { if number == nil { RoundedRectangle(cornerRadius: 7).stroke(Color.wordsThird, lineWidth: 1.5) } else if let number, number > 0 { Text("\(number)").font(.footnote.weight(.bold)).foregroundStyle(Color.ink) } else { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.ink) } }
-            .frame(width: 24, height: 24)
-            .animation(.easeOut(duration: 0.12), value: number)
-    }
-}
-
 /// The lists, ticked at once. What is not saved yet is saved with it.
 struct AddToPlaylist: View {
     let posts: [Post]
@@ -524,12 +513,3 @@ struct NamePlaylist: View {
 
 // MARK: Go on
 
-/// What was played or read last, for the menu.
-struct GoOn: Codable, Equatable {
-    enum Kind: String, Codable { case playlist, comic }
-    var kind: Kind
-    var id: Int
-
-    @MainActor static func set(_ new: GoOn) { if get() != new { Own.set("goOn", Session.shared.id, try? JSONEncoder().encode(new)) } }
-    @MainActor static func get() -> GoOn? { Own.data("goOn", Session.shared.id).flatMap { try? JSONDecoder().decode(GoOn.self, from: $0) } }
-}

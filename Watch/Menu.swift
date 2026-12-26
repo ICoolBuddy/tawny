@@ -335,6 +335,3 @@ struct SaveSearch: View {
     }
 }
 
-extension Only {
-    var word: String { ["all": "Everything", "pictures": "Pictures", "video": "Video", "sound": "With sound"][rawValue] ?? "" }
-}

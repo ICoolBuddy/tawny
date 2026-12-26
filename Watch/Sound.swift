@@ -1,18 +1,6 @@
 import AVFoundation
 import WatchKit
 
-/// What happened during playback, for finding faults. Never a title, a tag or the headphones' name.
-@MainActor
-enum Log {
-    private static var lines: [String] = []
-    static var text: String { lines.joined(separator: "\n") }
-
-    static func add(_ line: String) {
-        lines.append("\(Date.now.formatted(date: .omitted, time: .standard)) \(line)")
-        if lines.count > 400 { lines.removeFirst(100) }
-    }
-}
-
 /// The long-form audio session that lets a video go on with the wrist down. Never look at the route before asking: headphones that are connected to the iPhone are not in the
 /// Watch's route until an app activates; the Watch then borrows them (WWDC19, 716).
 @MainActor

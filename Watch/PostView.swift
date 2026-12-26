@@ -160,37 +160,10 @@ struct PostView: View {
             if !post.description.isEmpty {
                 Text(plain(post.description)).font(.footnote).lineLimit(wholeText ? nil : 4).onTapGesture { withAnimation { wholeText.toggle() } }
             }
-            Text(facts).font(.footnote).foregroundStyle(Color.wordsSecond)
+            Text(post.facts).font(.footnote).foregroundStyle(Color.wordsSecond)
         }
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var facts: String {
-        var lines = [[["s": "Safe", "q": "Questionable", "e": "Explicit"][post.rating.rawValue] ?? "", post.ext.uppercased(), post.duration.map(clock) ?? ""],
-                     ["\(post.original.width) × \(post.original.height)", megabytes(Int64(post.size))],
-                     [post.uploaderName.map { "Uploaded by \($0)" } ?? "", post.createdAt?.formatted(date: .abbreviated, time: .omitted) ?? ""]]
-        let hosts = Array(Set(post.sources.compactMap { URL(string: $0)?.host()?.replacingOccurrences(of: "www.", with: "") })).sorted().prefix(3)
-        if !hosts.isEmpty { lines.append(["From \(hosts.joined(separator: ", "))"]) }
-        return lines.map { $0.filter { !$0.isEmpty }.joined(separator: " · ") }.filter { !$0.isEmpty }.joined(separator: "\n")
-    }
-}
-
-struct TagChip: View {
-    let name: String
-    let kind: String
-
-    var body: some View {
-        let color = Color.category(kind)
-        HStack(spacing: 6) {
-            Capsule().fill(color).frame(width: 3.5, height: 16)
-            Text(readable(name)).font(.footnote.weight(.semibold)).foregroundStyle(color.mix(with: .white, by: 0.22)).lineLimit(1)
-        }
-        .padding(.leading, 8).padding(.trailing, 10)
-        .frame(height: 36)
-        .background(color.opacity(0.17), in: RoundedRectangle(cornerRadius: 9))
-        .contentShape(Rectangle().inset(by: -2))
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -289,10 +262,3 @@ struct CommentsView: View {
     }
 }
 
-/// The site's markup without its marks.
-func plain(_ text: String) -> String {
-    text.replacingOccurrences(of: #"\[quote\][\s\S]*?\[/quote\]"#, with: "", options: .regularExpression)
-        .replacingOccurrences(of: #"\[/?[a-z]+(=[^\]]*)?\]"#, with: "", options: .regularExpression)
-        .replacingOccurrences(of: #""([^"]+)":\S+"#, with: "$1", options: .regularExpression)
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-}

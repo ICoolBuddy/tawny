@@ -9,9 +9,9 @@ final class Pictures: @unchecked Sendable {
 
     private let memory = NSCache<NSString, UIImage>()
     /// Two at a time: each one takes memory while it is drawn.
-    private let gate = Gate(2)
+    private let gate = Gate(Device.isPhone ? 4 : 2)
 
-    private init() { memory.totalCostLimit = 40_000_000 }
+    private init() { memory.totalCostLimit = Device.isPhone ? 220_000_000 : 40_000_000 }
 
     private func key(_ url: URL, _ pixels: Int) -> NSString { "\(pixels) \(url.absoluteString)" as NSString }
     func cached(_ url: URL, _ pixels: Int) -> UIImage? { memory.object(forKey: key(url, pixels)) }
@@ -25,7 +25,7 @@ final class Pictures: @unchecked Sendable {
         if let ready = cached(url, pixels) { return ready }
         let image = try await Task.detached(priority: rank <= .shownLarge ? .userInitiated : .utility) { try Self.draw(file, pixels) }.value
         // Whole originals for zooming are too large to be kept.
-        if pixels <= 1800 { memory.setObject(image, forKey: key(url, pixels), cost: Int(image.size.width * image.size.height) * 4) }
+        if pixels <= (Device.isPhone ? 2600 : 1800) { memory.setObject(image, forKey: key(url, pixels), cost: Int(image.size.width * image.size.height) * 4) }
         return image
     }
 

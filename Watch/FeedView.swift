@@ -89,19 +89,6 @@ struct PullSign: View {
     }
 }
 
-/// Something loads: a line that runs along.
-struct LoadingLine: View {
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { time in
-            let part = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2
-            Capsule().fill(.white.opacity(0.2)).frame(width: 80, height: 3)
-                .overlay(alignment: .leading) { Capsule().fill(Color.amber).frame(width: 26, height: 3).offset(x: -26 + 106 * part) }
-                .clipShape(Capsule())
-        }
-        .accessibilityLabel("Loading")
-    }
-}
-
 /// Below the last post: more to come, what went wrong, or why there is nothing.
 struct FeedEnd: View {
     @ObservedObject var model: FeedModel
@@ -163,33 +150,6 @@ struct FeedEnd: View {
         case .favourites: return ("heart", "No favourites yet", "Tap the heart on a post.")
         default: return ("magnifyingglass", "No posts found", nil)
         }
-    }
-}
-
-/// A picture with its own colours under it until it is here.
-struct PostPicture: View {
-    let post: Post
-    var url: URL?
-    var pixels: Int?
-    var mode = ContentMode.fill
-    @State private var wash: UIImage?
-
-    var body: some View {
-        ZStack {
-            if let image = wash ?? Washes.shared.image(post.id) {
-                Image(uiImage: image).resizable().interpolation(.high)
-            } else {
-                Blank()
-            }
-            RemotePicture(url: url ?? post.still(webp: Pictures.readsWebp), small: post.small(webp: Pictures.readsWebp), pixels: pixels ?? Card.pixels(post), mode: mode)
-        }
-        .task(id: post.id) { if await Self.learn(post) { wash = Washes.shared.image(post.id) } }
-    }
-
-    /// True when the colours were not known before.
-    static func learn(_ post: Post) async -> Bool {
-        guard Washes.shared[post.id] == nil, let small = post.small(webp: Pictures.readsWebp), let image = try? await Pictures.shared.image(small, Pictures.smallPixels, .shownSmall) else { return false }
-        return Washes.shared.learn(post.id, image) != nil
     }
 }
 
@@ -304,56 +264,6 @@ struct Card: View {
     }
 }
 
-/// The heart jumps once when it is given, with a ring that runs away from it.
-struct HeartBeat: View {
-    let isOn: Bool
-    let beats: Int
-    var size: CGFloat = 19
-    @Environment(\.accessibilityReduceMotion) private var isCalm
-
-    var body: some View {
-        Image(systemName: isOn ? "heart.fill" : "heart").font(.system(size: size, weight: .semibold)).foregroundStyle(isOn ? Color.heart : .words)
-            .keyframeAnimator(initialValue: 1.0, trigger: isCalm ? 0 : beats) { view, scale in view.scaleEffect(scale) } keyframes: { _ in
-                SpringKeyframe(1.4, duration: 0.14)
-                SpringKeyframe(1, duration: 0.24)
-            }
-            .background {
-                Circle().stroke(Color.heart, lineWidth: 2)
-                    .keyframeAnimator(initialValue: Ring(), trigger: isCalm ? 0 : beats) { view, ring in view.frame(width: ring.size, height: ring.size).opacity(ring.opacity) } keyframes: { _ in
-                        KeyframeTrack(\.size) { LinearKeyframe(18, duration: 0.01); CubicKeyframe(46, duration: 0.4) }
-                        KeyframeTrack(\.opacity) { LinearKeyframe(0.6, duration: 0.01); LinearKeyframe(0, duration: 0.4) }
-                    }
-            }
-            .frame(height: size + 3)
-    }
-
-    private struct Ring { var size: CGFloat = 18, opacity = 0.0 }
-}
-
-private struct Badge: View {
-    let post: Post
-    let isSaved: Bool
-
-    var body: some View {
-        if post.kind != .picture || isSaved || !post.pools.isEmpty {
-            HStack(spacing: 4) {
-                if isSaved { Image(systemName: "arrow.down.to.line").foregroundStyle(Color.amber) }
-                if !post.pools.isEmpty { Image(systemName: "book.closed.fill") }
-                if post.kind == .video { Image(systemName: post.hasSound ? "speaker.wave.2.fill" : "play.fill") }
-                if post.kind == .gif { Text("GIF") }
-                if let seconds = post.duration, seconds > 0 { Text(clock(seconds)) }
-            }
-            .numerals(12)
-            .foregroundStyle(Color.words)
-            .padding(.horizontal, 7)
-            .frame(minHeight: 20)
-            .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 7))
-            .padding(6)
-            .accessibilityHidden(true)
-        }
-    }
-}
-
 /// A list that was opened from somewhere.
 struct FeedPage: View {
     let feed: Feed
@@ -421,11 +331,3 @@ struct PageSign: View {
     var body: some View { Image(systemName: "chevron.down").font(.system(size: 8, weight: .heavy)).foregroundStyle(Color.amber).accessibilityHidden(true) }
 }
 
-func readable(_ tag: String) -> String { tag.replacingOccurrences(of: "_", with: " ") }
-
-func clock(_ seconds: Double) -> String {
-    let all = Int(seconds.rounded())
-    return all >= 3600 ? String(format: "%d:%02d:%02d", all / 3600, all / 60 % 60, all % 60) : String(format: "%d:%02d", all / 60, all % 60)
-}
-
-func megabytes(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }

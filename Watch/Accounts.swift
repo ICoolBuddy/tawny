@@ -122,56 +122,6 @@ struct SettingsView: View {
     }
 }
 
-/// On and off in a pane; the whole pane switches.
-struct Switch: View {
-    let title: String
-    @Binding var isOn: Bool
-    let outer: Outer
-    let detail: String?
-
-    init(_ title: String, _ isOn: Binding<Bool>, _ outer: Outer, _ detail: String? = nil) { self.title = title; _isOn = isOn; self.outer = outer; self.detail = detail }
-
-    var body: some View {
-        Button { isOn.toggle(); Haptics.play(.click) } label: {
-            HStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.body.weight(.semibold)).foregroundStyle(Color.words).lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.85)
-                    if let detail { Text(detail).font(.footnote).foregroundStyle(Color.wordsSecond).lineLimit(2).multilineTextAlignment(.leading) }
-                }
-                Spacer(minLength: 2)
-                Tick(number: isOn ? 0 : nil)
-            }
-            .padding(.horizontal, 12).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 46)
-            .pane(outer)
-        }
-        .buttonStyle(.safe)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(isOn ? "On" : "Off")
-    }
-}
-
-struct SpaceBar: View {
-    let downloads: Int64
-    let seen: Int64
-
-    var body: some View {
-        GeometryReader { space in
-            let all = Double(max(1, downloads + seen + Library.free)), width = space.size.width
-            HStack(spacing: 2) {
-                RoundedRectangle(cornerRadius: 3).fill(Color.amber).frame(width: part(downloads, all, width))
-                RoundedRectangle(cornerRadius: 3).fill(Look.shared.colours.mark[2]).frame(width: part(seen, all, width))
-                RoundedRectangle(cornerRadius: 3).fill(Color.paneHigh)
-            }
-        }
-        .frame(height: 10)
-        .accessibilityHidden(true)
-    }
-
-    /// Something that is there can be seen, however small it is.
-    private func part(_ bytes: Int64, _ all: Double, _ width: CGFloat) -> CGFloat { bytes == 0 ? 0 : max(4, (width - 4) * Double(bytes) / all) }
-}
-
 struct StorageView: View {
     @AppStorage(Prefs.cacheSize) private var limit = 500_000_000
     @ObservedObject private var library = Library.shared
@@ -235,19 +185,3 @@ struct StorageView: View {
     }
 }
 
-/// Tags left out on this Watch alone.
-struct HiddenView: View {
-    @ObservedObject private var session = Session.shared
-    var body: some View {
-        let tags = session.hiddenTags
-        PanePage {
-            if tags.isEmpty { Text("Hold a tag on a post to hide everything with it on this Watch. The blacklist of your account stays as it is.").font(.footnote).foregroundStyle(Color.wordsSecond).multilineTextAlignment(.center).padding(10) }
-            ForEach(spots("tag", tags)) { spot in
-                let at = spot.at
-                Button { session.show(tags[at]) } label: { RowLabel(title: readable(tags[at]), value: "Show").pane(Outer.row(at, of: tags.count)) }
-            }
-        }
-        .buttonStyle(.safe)
-        .screenTitle("Hidden tags")
-    }
-}

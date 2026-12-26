@@ -1,31 +1,6 @@
 import SwiftUI
 import TawnyKit
 
-/// Where each comic was left.
-@MainActor
-final class Comics: ObservableObject {
-    static let shared = Comics()
-    @Published private(set) var marks: [Bookmark] = []
-    private var account = ""
-
-    /// Everybody has their own.
-    func load(_ account: String) {
-        self.account = account
-        marks = Own.data("comics", account).flatMap { try? JSONDecoder().decode([Bookmark].self, from: $0) } ?? []
-    }
-
-    func mark(_ id: Int) -> Bookmark? { marks.first { $0.id == id } }
-
-    func set(_ mark: Bookmark) { if marks.first != mark { store(marks.with(mark)) } }
-
-    func forget(_ id: Int) { store(marks.filter { $0.id != id }) }
-
-    private func store(_ new: [Bookmark]) {
-        marks = new
-        if !account.isEmpty { Own.set("comics", account, try? JSONEncoder().encode(new)) }
-    }
-}
-
 struct ComicsView: View {
     @ObservedObject private var comics = Comics.shared
     @State private var text = ""
