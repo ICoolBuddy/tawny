@@ -293,7 +293,7 @@ final class Player: ObservableObject {
         guard !ahead else { return }
         ahead = true
         guard let next = neighbour(1, videosOnly: true), Library.shared.file(for: next) == nil, let video = version(of: next), let url = video.url, video.size < 6_000_000 else { return }
-        Task { if await Loader.shared.link.isFast { _ = try? await Loader.shared.file(url, .later, .motion) } }
+        Task { if await Loader.shared.link.isFast() { _ = try? await Loader.shared.file(url, .later, .motion) } }
     }
 
     /// Looked at to the end: kept, so that it need not be streamed once more. The system's player does not give away what it has loaded, so this loads it a second time; only small ones.

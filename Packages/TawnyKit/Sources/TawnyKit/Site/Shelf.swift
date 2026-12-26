@@ -11,6 +11,12 @@ public struct Shelf: Codable, Equatable, Sendable {
         public var file: String?
         public var bytes: Int64 = 0
         public var hasOriginalSound = false
+        /// The picture is the one that was uploaded, too, not the site's copy of it.
+        public var isOriginal = false
+        /// The original was here and could not be shown: the site's copy is taken.
+        public var originalFails = false
+        /// The iPhone sends the original's sound: until then it is not loaded here.
+        public var soundBy: Date?
         /// Why it stopped for good. A missing connection is no reason.
         public var problem: String?
         /// Failures in a row that were not the connection's fault.
@@ -157,7 +163,8 @@ public struct Shelf: Codable, Equatable, Sendable {
     /// What is loaded next: something to look at for every post first, the better sound after that; the oldest wish before newer ones.
     public var pending: Item? { waiting.first }
     public var waiting: [Item] {
-        items.values.filter { $0.problem == nil && $0.stage != .done }
+        let now = Date()
+        return items.values.filter { $0.problem == nil && $0.stage != .done && !($0.stage == .sound && $0.soundBy.map { $0 > now } ?? false) }
             .sorted { ($0.stage == .media ? 0 : 1, $0.added, $0.id) < ($1.stage == .media ? 0 : 1, $1.added, $1.id) }
     }
 
@@ -225,7 +232,7 @@ public struct Shelf: Codable, Equatable, Sendable {
 }
 
 extension Shelf.Item {
-    private enum Key: String, CodingKey { case post, added, stage, file, bytes, hasOriginalSound, problem, failures }
+    private enum Key: String, CodingKey { case post, added, stage, file, bytes, hasOriginalSound, isOriginal, originalFails, soundBy, problem, failures }
 
     /// Only the post itself has to be there.
     public init(from decoder: Decoder) throws {
@@ -235,6 +242,9 @@ extension Shelf.Item {
         file = try? box.decode(String.self, forKey: .file)
         bytes = (try? box.decode(Int64.self, forKey: .bytes)) ?? 0
         hasOriginalSound = (try? box.decode(Bool.self, forKey: .hasOriginalSound)) ?? false
+        isOriginal = (try? box.decode(Bool.self, forKey: .isOriginal)) ?? false
+        originalFails = (try? box.decode(Bool.self, forKey: .originalFails)) ?? false
+        soundBy = try? box.decode(Date.self, forKey: .soundBy)
         problem = try? box.decode(String.self, forKey: .problem)
         failures = (try? box.decode(Int.self, forKey: .failures)) ?? 0
     }

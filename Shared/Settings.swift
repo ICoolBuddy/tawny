@@ -3,6 +3,9 @@ import TawnyKit
 
 struct LookView: View {
     private let look = Look.shared
+    #if os(iOS)
+    @AppStorage(Reel.key) private var autoplay = Autoplay.always
+    #endif
 
     var body: some View {
         PanePage {
@@ -10,7 +13,7 @@ struct LookView: View {
             HStack(spacing: 2) {
                 ForEach(LookChoices.textSizes.indices, id: \.self) { at in
                     let steps = LookChoices.textSizes[at], on = look.choices.textSteps == steps
-                    Button { look.change { $0.textSteps = steps }; Haptics.play(.click) } label: {
+                    Button { look.change { $0.textSteps = steps } } label: {
                         Text("A").font(.system(size: [13, 17, 22, 27][at], weight: .bold)).foregroundStyle(on ? Color.ink : .words).frame(maxWidth: .infinity, minHeight: 46)
                             .pane(at == 0 ? .left : at == LookChoices.textSizes.count - 1 ? .right : [], on ? Color.amber : .pane)
                     }
@@ -24,11 +27,19 @@ struct LookView: View {
                 HStack(spacing: 2) { theme(row); theme(row + 1) }
             }
             SectionName("Posts")
+            #if os(iOS)
+            Switch("Whole pictures in lists", look.binding(\.showsWhole), .all, "Tall ones are not cut off")
+            SectionName("Videos and GIFs play by themselves")
+            Choice(options: [(Autoplay.always, "Always"), (.wifi, "On Wi-Fi"), (.never, "Never")], value: $autoplay)
+            SectionName("Tawny opens with")
+            Choice(options: [(LookChoices.Start.first, "First list"), (.last, "Last one")], value: look.binding(\.start))
+            #else
             Switch("Colours of the picture", look.binding(\.tintsPanes), .top, "Behind the name and the heart")
             Switch("Whole pictures in lists", look.binding(\.showsWhole), [], "Tall ones are not cut off")
             Switch("Score, comments, age", look.binding(\.showsNumbers), .bottom, "Under the name")
             SectionName("Tawny opens with")
             Choice(options: [(LookChoices.Start.first, "First list"), (.menu, "Menu"), (.last, "Last one")], value: look.binding(\.start))
+            #endif
         }
         .buttonStyle(.safe)
         .screenTitle("Look")
@@ -38,7 +49,7 @@ struct LookView: View {
     private func theme(_ at: Int) -> some View {
         let theme = Theme.allCases[at], colours = Look.Colours(theme.palette), on = look.choices.theme == theme
         let outer: Outer = [.topLeft, .topRight, [], [], .bottomLeft, .bottomRight][at]
-        return Button { withAnimation(.easeOut(duration: 0.2)) { look.change { $0.theme = theme } }; Haptics.play(.click) } label: {
+        return Button { withAnimation(.easeOut(duration: 0.2)) { look.change { $0.theme = theme } } } label: {
             HStack(spacing: 8) {
                 Mark(size: 22, colours: colours.mark)
                 Text(theme.title).font(.footnote.weight(.semibold)).foregroundStyle(colours.words).lineLimit(1).minimumScaleFactor(0.7)
@@ -145,7 +156,7 @@ struct TimelinesView: View {
     private func add(_ entry: Timelines.Entry) { lists.change { $0.add(entry) } }
 
     private func tap(_ id: String) {
-        guard let from = lifted else { lifted = id; return Haptics.play(.click) }
+        guard let from = lifted else { lifted = id; return }
         if from != id, let at = lists.timelines.entries.firstIndex(where: { $0.id == id }) { lists.change { $0.move(from, to: at) } }
         lifted = nil
     }
@@ -161,7 +172,7 @@ struct Switch: View {
     init(_ title: String, _ isOn: Binding<Bool>, _ outer: Outer, _ detail: String? = nil) { self.title = title; _isOn = isOn; self.outer = outer; self.detail = detail }
 
     var body: some View {
-        Button { isOn.toggle(); Haptics.play(.click) } label: {
+        Button { isOn.toggle() } label: {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.body.weight(.semibold)).foregroundStyle(Color.words).lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.85)

@@ -1,12 +1,13 @@
 import Foundation
 
-/// Finds the picture track of an ordinary MP4, to put it into a new file unchanged.
+/// Finds the picture or the sound of an ordinary MP4, to put it into a new file unchanged.
 struct MP4Reader {
+    /// The picture, or the sound when that was asked for.
     let video: MediaTrack
 
     private struct Found { let type: String; let body: Range<Int>; let start: Int }
 
-    init(_ url: URL, bytes: Bytes? = nil) throws {
+    init(_ url: URL, bytes: Bytes? = nil, sound: Bool = false) throws {
         let file = try bytes ?? Bytes(contentsOf: url)
 
         func boxes(_ range: Range<Int>) throws -> [Found] {
@@ -44,7 +45,7 @@ struct MP4Reader {
 
         for trak in try boxes(moov) where trak.type == "trak" {
             guard let mdia = try child(["mdia"], of: trak.body), let hdlr = try child(["hdlr"], of: mdia),
-                  try file.slice((hdlr.lowerBound + 8)..<(hdlr.lowerBound + 12)) == Data("vide".utf8) else { continue }
+                  try file.slice((hdlr.lowerBound + 8)..<(hdlr.lowerBound + 12)) == Data((sound ? "soun" : "vide").utf8) else { continue }
             guard let mdhd = try child(["mdhd"], of: mdia), let tkhd = try child(["tkhd"], of: trak.body), let stbl = try child(["minf", "stbl"], of: mdia),
                   let stsd = try child(["stsd"], of: stbl), let stts = try child(["stts"], of: stbl), let stsz = try child(["stsz"], of: stbl),
                   let stsc = try child(["stsc"], of: stbl) else { throw MediaError.unreadable("no index") }
@@ -107,7 +108,7 @@ struct MP4Reader {
 
             let isLong = try file.int(tkhd.lowerBound, 1) == 1
             let matrix = tkhd.lowerBound + (isLong ? 52 : 40)
-            var track = MediaTrack(kind: .video, source: url, entry: try file.slice(entry.start..<entry.body.upperBound), timescale: timescale, samples: samples,
+            var track = MediaTrack(kind: sound ? .audio : .video, source: url, entry: try file.slice(entry.start..<entry.body.upperBound), timescale: timescale, samples: samples,
                                    width: try file.int(matrix + 36, 2), height: try file.int(matrix + 40, 2), matrix: try file.slice(matrix..<(matrix + 36)))
             if let elst = try child(["edts", "elst"], of: trak.body) {
                 let isLong = try file.int(elst.lowerBound, 1) == 1, size = isLong ? 8 : 4
@@ -122,6 +123,6 @@ struct MP4Reader {
             video = track
             return
         }
-        throw MediaError.unreadable("no picture")
+        throw MediaError.unreadable(sound ? "no sound" : "no picture")
     }
 }

@@ -5,13 +5,13 @@ import TawnyKit
 /// Draws pictures no larger than needed: the Watch has little memory.
 final class Pictures: @unchecked Sendable {
     static let shared = Pictures()
-    static let smallPixels = 300
+    static let smallPixels = Device.isPhone ? 600 : 300
 
     private let memory = NSCache<NSString, UIImage>()
     /// Two at a time: each one takes memory while it is drawn.
     private let gate = Gate(Device.isPhone ? 4 : 2)
 
-    private init() { memory.totalCostLimit = Device.isPhone ? 220_000_000 : 40_000_000 }
+    private init() { memory.totalCostLimit = Device.isPhone ? 400_000_000 : 40_000_000 }
 
     private func key(_ url: URL, _ pixels: Int) -> NSString { "\(pixels) \(url.absoluteString)" as NSString }
     func cached(_ url: URL, _ pixels: Int) -> UIImage? { memory.object(forKey: key(url, pixels)) }
@@ -118,13 +118,16 @@ struct RemotePicture: View {
 struct MovingPicture: View {
     let url: URL
     var small: URL?
+    var mode = ContentMode.fit
+    /// Over a picture that is there already: nothing shall say that it loads.
+    var isQuiet = false
     @State private var frame: CGImage?
     @State private var failed = false
     @State private var attempt = 0
 
     var body: some View {
         ZStack {
-            if let frame { Image(decorative: frame, scale: 1).resizable().aspectRatio(contentMode: .fit) } else {
+            if let frame { Image(decorative: frame, scale: 1).resizable().aspectRatio(contentMode: mode) } else if !isQuiet {
                 RemotePicture(url: small, pixels: Pictures.smallPixels, mode: .fit)
                 if failed { Button("Try Again", systemImage: "arrow.clockwise") { failed = false; attempt += 1 }.fixedSize() } else {
                     LoadingLine().frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 12)

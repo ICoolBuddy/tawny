@@ -16,7 +16,7 @@ struct PostPicture: View {
             } else {
                 Blank()
             }
-            RemotePicture(url: url ?? post.still(webp: Pictures.readsWebp), small: post.small(webp: Pictures.readsWebp), pixels: pixels ?? Card.pixels(post), mode: mode)
+            RemotePicture(url: url ?? post.still(webp: Pictures.readsWebp, for: Device.appetite), small: post.small(webp: Pictures.readsWebp), pixels: pixels ?? Card.pixels(post), mode: mode)
         }
         .task(id: post.id) { if await Self.learn(post) { wash = Washes.shared.image(post.id) } }
     }

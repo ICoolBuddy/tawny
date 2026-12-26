@@ -265,7 +265,7 @@ struct PlaylistView: View {
         if let lifted {
             if lifted != post, let to = list.posts.firstIndex(of: post) { move(lifted, to) }
             self.lifted = nil
-        } else { lifted = post; Haptics.play(.start) }
+        } else { lifted = post }
     }
 
     private func move(_ post: Int, _ to: Int) {
@@ -274,7 +274,6 @@ struct PlaylistView: View {
             list.posts.remove(at: from)
             list.posts.insert(post, at: to)
         }
-        Haptics.play(.stop)
     }
 
     private func remove(_ post: Int) { library.change(playlist: id) { $0.posts.removeAll { $0 == post } } }
@@ -378,7 +377,7 @@ struct SmartView: View {
                 let at = spot.at
                 Button { opened = Opened(PlayContext.of(posts, name, first: entries[at].id)) } label: { VideoRow(entry: entries[at], outer: Outer.row(at, of: entries.count)) }
             }
-            Button { kept = true; library.makePlaylist(name, entries.map(\.post)); Haptics.play(.success) } label: { RowLabel(image: kept ? "checkmark" : "text.badge.plus", title: kept ? "Kept" : "Keep as my own").pane() }.disabled(kept).padding(.top, 6)
+            Button { kept = true; library.makePlaylist(name, entries.map(\.post)) } label: { RowLabel(image: kept ? "checkmark" : "text.badge.plus", title: kept ? "Kept" : "Keep as my own").pane() }.disabled(kept).padding(.top, 6)
         }
         .buttonStyle(.safe)
         .screenTitle("Playlist")
@@ -405,7 +404,7 @@ struct PickVideos: View {
                 ForEach(spots("video", videos.map(\.id))) { spot in
                     let at = spot.at
                     let id = videos[at].id, number = picked.firstIndex(of: id)
-                    Button { if let number { picked.remove(at: number) } else { picked.append(id) }; Haptics.play(.click) } label: {
+                    Button { if let number { picked.remove(at: number) } else { picked.append(id) } } label: {
                         VideoRow(entry: videos[at], outer: Outer.row(at, of: videos.count), leavesRoom: true)
                             .overlay(alignment: .trailing) { Tick(number: number.map { $0 + 1 }).padding(.trailing, 8) }
                     }
@@ -426,7 +425,6 @@ struct PickVideos: View {
     private func done() {
         let posts = library.posts(picked)
         if let playlist { library.add(posts, to: playlist) } else { library.makePlaylist(playlistNames(for: posts, taken: library.shelf.playlists.map(\.name), at: Date()).first ?? "Playlist", posts) }
-        Haptics.play(.success)
         dismiss()
     }
 }
@@ -441,13 +439,12 @@ struct AddToPlaylist: View {
         let ids = posts.map(\.id), lists = library.shelf.playlists, name = playlistNames(for: posts, taken: lists.map(\.name), at: Date()).first ?? "Playlist"
         NavigationStack {
             PanePage {
-                Button { library.makePlaylist(name, posts); Haptics.play(.success); dismiss() } label: { RowLabel(image: "plus", title: "New playlist", detail: "“\(name)”").pane(lists.isEmpty ? .all : .top) }.accessibilityIdentifier("add.new")
+                Button { library.makePlaylist(name, posts); dismiss() } label: { RowLabel(image: "plus", title: "New playlist", detail: "“\(name)”").pane(lists.isEmpty ? .all : .top) }.accessibilityIdentifier("add.new")
                 ForEach(spots("list", lists.map(\.id))) { spot in
                     let at = spot.at
                     let list = lists[at], isIn = ids.allSatisfy(list.posts.contains)
                     Button {
                         if isIn { library.change(playlist: list.id) { $0.posts.removeAll(where: ids.contains) } } else { library.add(posts, to: list.id) }
-                        Haptics.play(.click)
                     } label: {
                         HStack(spacing: 9) {
                             Cover(posts: library.posts(list.posts), size: 42)
@@ -508,7 +505,7 @@ struct NamePlaylist: View {
         }
     }
 
-    private func rename(_ name: String) { library.change(playlist: id) { $0.name = name }; Haptics.play(.success); dismiss() }
+    private func rename(_ name: String) { library.change(playlist: id) { $0.name = name }; dismiss() }
 }
 
 // MARK: Go on
