@@ -124,7 +124,7 @@ struct PlaylistsView: View {
         PanePage {
             HStack(spacing: 2) {
                 Button { makes = true } label: { wide("New", "plus", .ink).pane(.left, Color.amber) }.accessibilityIdentifier("playlists.new")
-                Button { opened = Opened(PlayContext.of(videos, "Everything saved", shuffles: true)) } label: { wide("Shuffle all", "shuffle", .words).pane(.right) }.disabled(videos.isEmpty)
+                Button { opened = Opened(PlayContext.of(videos, "Everything saved", shuffles: true)) } label: { wide("Shuffle", "shuffle", .words).pane(.right) }.disabled(videos.isEmpty)
             }
             .buttonStyle(.safe)
             .padding(.bottom, 4)
@@ -143,7 +143,7 @@ struct PlaylistsView: View {
                             Cover(posts: posts)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(smart[at].name).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
-                                Text("\(posts.count) videos, \(span(posts.reduce(0) { $0 + ($1.duration ?? 0) }))").font(.footnote).foregroundStyle(Color.wordsSecond).lineLimit(1)
+                                Text("\(videoCount(posts.count)), \(span(posts.reduce(0) { $0 + ($1.duration ?? 0) }))").font(.footnote).foregroundStyle(Color.wordsSecond).lineLimit(1)
                             }
                             Spacer(minLength: 0)
                         }
@@ -323,6 +323,8 @@ struct VideoRow: View {
     var isOn = false
     var outer = Outer.all
     var shows: String?
+    /// Something lies over its end, a tick.
+    var leavesRoom = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -334,7 +336,7 @@ struct VideoRow: View {
             Spacer(minLength: 0)
             if let shows { Image(systemName: shows).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.wordsThird) }
         }
-        .padding(4).padding(.trailing, 6)
+        .padding(4).padding(.trailing, leavesRoom ? 34 : 6)
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
         .pane(outer)
     }
@@ -387,7 +389,7 @@ struct PickVideos: View {
                 ForEach(videos.indices, id: \.self) { at in
                     let id = videos[at].id, number = picked.firstIndex(of: id)
                     Button { if let number { picked.remove(at: number) } else { picked.append(id) }; Haptics.play(.click) } label: {
-                        VideoRow(entry: videos[at], outer: Outer.row(at, of: videos.count))
+                        VideoRow(entry: videos[at], outer: Outer.row(at, of: videos.count), leavesRoom: true)
                             .overlay(alignment: .trailing) { Tick(number: number.map { $0 + 1 }).padding(.trailing, 8) }
                     }
                     .buttonStyle(.safe)
@@ -444,7 +446,7 @@ struct AddToPlaylist: View {
                             Cover(posts: library.posts(list.posts), size: 42)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(list.name).font(.body.weight(.semibold)).foregroundStyle(Color.words).lineLimit(1).minimumScaleFactor(0.8)
-                                Text("\(list.posts.count) videos").font(.footnote).foregroundStyle(Color.wordsSecond)
+                                Text(videoCount(list.posts.count)).font(.footnote).foregroundStyle(Color.wordsSecond)
                             }
                             Spacer(minLength: 0)
                             Tick(number: isIn ? 0 : nil)

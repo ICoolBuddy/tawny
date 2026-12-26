@@ -41,7 +41,7 @@ final class LookTests: XCTestCase {
         for id in 1...6 { shelf.change(id) { $0.file = "f" } }
         let lists = SmartList.all(of: shelf)
         XCTAssertEqual(lists.map(\.name), ["Favourites", "Short loops", "Newest saved", "north hill"])
-        XCTAssertEqual(lists.map(\.posts), [[2], [2, 1], [6, 5, 4, 3, 2, 1], [5, 4, 3, 2, 1]])
+        XCTAssertEqual(lists.map(\.posts), [[2], [1, 2], [1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5]])
     }
 
     func testSavedTogetherHasAnOrder() {
@@ -49,7 +49,8 @@ final class LookTests: XCTestCase {
         let now = Date(timeIntervalSinceReferenceDate: 0)
         shelf.save((1...40).map { post($0, "a", seconds: 5, favourite: false) }, at: now)
         shelf.save([post(0, "a", seconds: 5, favourite: false)], at: now.addingTimeInterval(1))
-        XCTAssertEqual(shelf.newest.map(\.id), [0] + (1...40).reversed())
+        XCTAssertEqual(shelf.newest.map(\.id), [0] + Array(1...40))
+        XCTAssertEqual(shelf.newest.map(\.id), shelf.alone, "not the order of the downloads")
         for id in 1...40 { shelf.change(id) { $0.bytes = id > 38 ? 9 : 5 } }
         XCTAssertEqual(shelf.largest.map(\.id), (1...40).reversed())
     }

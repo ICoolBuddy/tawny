@@ -143,8 +143,14 @@ public struct Shelf: Codable, Equatable, Sendable {
     public func posts(_ ids: [Int]) -> [Post] { ids.compactMap { items[$0]?.post } }
     public func comic(_ id: Int) -> Comic? { comics.first { $0.id == id } }
     public func playlist(_ id: Int) -> Playlist? { playlists.first { $0.id == id } }
-    /// The newest first; saved together, the newer post first. A dictionary alone has no order, and rows would jump.
-    public var newest: [Item] { items.values.sorted { ($0.added, $0.id) > ($1.added, $1.id) } }
+    /// Saved last comes first. What was saved together keeps the order it had in its list, as in the downloads: those stand a few thousandths of a second apart, for loading.
+    public var newest: [Item] {
+        var groups: [[Item]] = []
+        for item in items.values.sorted(by: { ($0.added, $0.id) < ($1.added, $1.id) }) {
+            if let last = groups.last?.last, item.added.timeIntervalSince(last.added) < 0.05 { groups[groups.count - 1].append(item) } else { groups.append([item]) }
+        }
+        return groups.reversed().flatMap { $0 }
+    }
     public var largest: [Item] { items.values.filter { $0.bytes > 0 }.sorted { ($0.bytes, $0.id) > ($1.bytes, $1.id) } }
     public var bytes: Int64 { items.values.reduce(0) { $0 + $1.bytes } }
 

@@ -248,6 +248,8 @@ struct Choice<Value: Hashable>: View {
 }
 
 /// A page made of blocks of panes.
+func videoCount(_ count: Int) -> String { count == 1 ? "1 video" : "\(count) videos" }
+
 struct PanePage<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
