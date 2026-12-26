@@ -57,6 +57,14 @@ public enum Feed: Hashable, Codable, Sendable {
         return isByNumber ? ids.min().map(Page.before) : .number(max(1, ids.count / limit) + 1)
     }
 
+    /// What the account can keep of this list. Nil: the site takes no wildcards, no other saved searches and nothing longer than 500 letters, and single posts are no search.
+    public var savable: String? {
+        guard case .search = self, let tags, !tags.isEmpty, tags.count <= 500 else { return nil }
+        let parts = tags.split(separator: " ")
+        guard !tags.contains("*"), !parts.contains(where: { part in ["search:", "id:", "parent:", "order:random"].contains { part.drop { "-~".contains($0) }.hasPrefix($0) } }) else { return nil }
+        return tags
+    }
+
     /// The newest is on top, so there is a border between seen and new.
     public var isByDate: Bool { isByNumber }
 

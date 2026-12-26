@@ -391,6 +391,30 @@ final class WatchTests: XCTestCase {
         shot("34 the other account")
     }
 
+    /// A tag from a post, its list, and keeping that search. The site here is made up.
+    func testSaveASearch() {
+        launch()
+        wait("card.200")
+        reach("open.200")
+        thing("open.200").tap()
+        wait("post")
+        reach("artist.north_hill")
+        thing("artist.north_hill").tap()
+        gone("post")
+        wait("more")
+        thing("more").tap()
+        wait("options")
+        reach("search.save")
+        sleep(1)
+        shot("39 list options of a tag")
+        thing("search.save").tap()
+        wait("search.saved")
+        thing("search.saved").tap()
+        XCTAssertTrue(app.buttons["Remove"].firstMatch.waitForExistence(timeout: 8), "it does not ask before removing")
+        app.buttons["Remove"].firstMatch.tap()
+        wait("search.save")
+    }
+
     func testStorageAndMenu() {
         launch()
         wait("card.200")

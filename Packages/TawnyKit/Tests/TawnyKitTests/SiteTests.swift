@@ -98,6 +98,24 @@ final class SiteTests: XCTestCase {
                               "POST /tag_subscriptions.json tag_name=a%2Bb"])
     }
 
+    func testSavingASearch() async throws {
+        XCTAssertEqual(Feed.search(" red_fox  sound ").savable, "red_fox sound")
+        XCTAssertEqual(Feed.search("a order:score").savable, "a order:score")
+        for text in ["", "red_*", "search:12", "-search:12 a", "id:5", "parent:7", "a order:random", String(repeating: "a", count: 501)] { XCTAssertNil(Feed.search(text).savable, text) }
+        XCTAssertNil(Feed.hot.savable)
+        let (site, recorder) = site(("{\"id\":9,\"query\":\"red_fox sound\",\"is_tracked\":true}", 200))
+        let saved = try await site.save(search: "red_fox sound")
+        XCTAssertEqual(saved.id, 9)
+        try await site.remove(savedSearch: 9)
+        XCTAssertEqual(recorder.requests.map(\.httpMethod), ["POST", "DELETE"])
+        XCTAssertEqual(recorder.requests.map { $0.url?.path }, ["/saved_searches.json", "/saved_searches/9.json"])
+        XCTAssertEqual(recorder.requests[0].httpBody.map { String(decoding: $0, as: UTF8.self).removingPercentEncoding }, "saved_search[query]=red_fox sound&saved_search[is_tracked]=true")
+        // No room for counting: saved without, and a second refusal is told.
+        let (full, asked) = self.site(("{\"message\":\"Too many\"}", 422))
+        do { _ = try await full.save(search: "a"); XCTFail("saved") } catch { XCTAssertEqual(error as? SiteError, .refused("Too many")) }
+        XCTAssertEqual(asked.requests.count, 2)
+    }
+
     func testNothingIsChangedWithoutALogin() async {
         let (site, recorder) = site(("{}", 200), login: nil)
         do { try await site.setFavourite(true, post: 5); XCTFail("sent") } catch { XCTAssertEqual(error as? SiteError, .login) }

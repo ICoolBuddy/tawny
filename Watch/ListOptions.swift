@@ -65,6 +65,7 @@ private struct OptionsView: View {
                     let follows = session.follows?[tag] != nil
                     Button { Task { await session.toggleFollow(tag) } } label: { RowLabel(image: follows ? "bell.fill" : "bell", title: follows ? "Following" : "Follow", detail: readable(tag)).pane() }.disabled(session.follows == nil).padding(.top, 4)
                 }
+                if let query = model.feed?.savable { SaveSearch(query: query).padding(.top, 4) }
                 if comic != nil {
                     save("The whole comic", nil, .all)
                 } else {

@@ -25,6 +25,8 @@ final class Session: ObservableObject {
     @Published private(set) var blacklist = Blacklist("")
     /// Followed tags, with the numbers needed to stop following.
     @Published private(set) var follows: [String: Int]?
+    /// The searches kept on the site, with their numbers.
+    @Published private(set) var searches: [String: Int]?
     @Published var notice: String?
     /// Signed out here by hand: then the logins are not fetched from the iPhone again by themselves.
     @Published var staysOut = UserDefaults.standard.bool(forKey: "staysOut") { didSet { UserDefaults.standard.set(staysOut, forKey: "staysOut") } }
@@ -78,6 +80,7 @@ final class Session: ObservableObject {
         name = login.name
         names = book.logins.map(\.name)
         follows = nil
+        searches = nil
         notice = nil
         refreshed = .distantPast
         Own.adopt(login.id)
@@ -144,6 +147,7 @@ final class Session: ObservableObject {
         names = []
         account = nil
         follows = nil
+        searches = nil
         blacklist = Blacklist("")
         FeedModel.accountChanged(keeping: [])
         Comics.shared.load("")
@@ -203,6 +207,40 @@ final class Session: ObservableObject {
         let this = round
         if let list = try? await site.subscriptions(), this == round {
             follows = Dictionary(list.compactMap { entry in entry.tag_name.map { ($0, entry.id) } }, uniquingKeysWith: { first, _ in first })
+        }
+    }
+
+    func loadSearches() async {
+        guard searches == nil else { return }
+        let this = round
+        if let list = try? await site.savedSearches(), this == round {
+            searches = Dictionary(list.compactMap { one in one.query.map { (Self.plain($0), one.id) } }, uniquingKeysWith: { first, _ in first })
+        }
+    }
+
+    /// The same search, however it was typed.
+    private static func plain(_ query: String) -> String { query.lowercased().split(whereSeparator: \.isWhitespace).sorted().joined(separator: " ") }
+    func isSaved(_ query: String) -> Bool { searches?[Self.plain(query)] != nil }
+
+    /// Writes to the account on the site: only ever called by a tap.
+    func toggleSaved(_ query: String) async {
+        guard let known = searches else { return }
+        let this = round, name = Self.plain(query)
+        do {
+            if let id = known[name] {
+                try await site.remove(savedSearch: id)
+                guard this == round else { return }
+                searches?[name] = nil
+            } else {
+                let new = try await site.save(search: query)
+                guard this == round else { return }
+                searches?[name] = new.id
+            }
+            Haptics.play(.success)
+        } catch {
+            guard this == round else { return }
+            notice = explain(error)
+            Haptics.play(.failure)
         }
     }
 

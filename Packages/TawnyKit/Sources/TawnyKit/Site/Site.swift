@@ -202,6 +202,15 @@ public struct Site: Sendable {
     }
 
     public func subscribe(to tag: String) async throws { _ = try await send("POST", "/tag_subscriptions.json", [("tag_name", tag)]) }
+    /// With new posts counted, as long as the account has room for that (50 of its 250).
+    public func save(search: String) async throws -> SavedSearch {
+        func ask(_ counts: Bool) async throws -> SavedSearch {
+            try decode(SavedSearch.self, await send("POST", "/saved_searches.json", [("saved_search[query]", search), ("saved_search[is_tracked]", "\(counts)")]))
+        }
+        do { return try await ask(true) } catch SiteError.refused { return try await ask(false) }
+    }
+    public func remove(savedSearch id: Int) async throws { _ = try await send("DELETE", "/saved_searches/\(id).json") }
+
     public func unsubscribe(_ subscription: Int) async throws { _ = try await send("DELETE", "/tag_subscriptions/\(subscription).json") }
 
     // MARK: Requests

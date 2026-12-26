@@ -262,6 +262,7 @@ struct SearchView: View {
                     .simultaneousGesture(TapGesture().onEnded { if !tags.isEmpty { remember(tags.joined(separator: " ")) } })
                     .accessibilityIdentifier("search.go")
                     .padding(.top, 4)
+                if !tags.isEmpty, let query = Feed.search(query).savable { SaveSearch(query: query).padding(.top, 4) }
             }
             SectionName("Only")
             Choice(options: [(Only.pictures, "Pictures"), (.video, "Video"), (.sound, "Sound")], value: Binding { only } set: { only = only == $0 ? .all : $0 })
@@ -304,6 +305,32 @@ struct SearchView: View {
 
     /// Not shown at once: the list would move while it is left.
     private func remember(_ search: String) { Own.set("recentSearches", Session.shared.id, ([search] + recent.filter { $0 != search }).prefix(10).joined(separator: "\n")) }
+}
+
+/// Keeps a search in the account on the site; tapped again it goes, after a question.
+struct SaveSearch: View {
+    let query: String
+    @ObservedObject private var session = Session.shared
+    @State private var isBusy = false
+    @State private var asks = false
+
+    var body: some View {
+        let saved = session.isSaved(query)
+        Button { if saved { asks = true } else { toggle() } } label: {
+            RowLabel(image: saved ? "bookmark.fill" : "bookmark", title: saved ? "Search saved" : "Save this search", detail: saved ? "In your account" : "To your account on the site").pane()
+        }
+        .buttonStyle(.safe)
+        .disabled(isBusy || session.searches == nil)
+        .accessibilityIdentifier(saved ? "search.saved" : "search.save")
+        .task { await session.loadSearches() }
+        .confirmationDialog("Remove it from the saved searches of your account?", isPresented: $asks, titleVisibility: .visible) { Button("Remove", role: .destructive) { toggle() } }
+    }
+
+    private func toggle() {
+        guard !isBusy else { return }
+        isBusy = true
+        Task { await session.toggleSaved(query); isBusy = false }
+    }
 }
 
 extension Only {

@@ -43,6 +43,7 @@ enum Demo {
         func value(_ name: String) -> String? { parts?.queryItems?.first { $0.name == name }?.value }
         let answer: Any
         switch parts?.path ?? "" {
+        case "/saved_searches.json" where request.httpMethod == "POST": answer = ["id": 3, "query": "red_fox", "is_tracked": true] as [String: Any]
         case _ where request.httpMethod != "GET": answer = [String: Any]()
         case "/posts.json" where value("tags")?.hasPrefix("pool:") == true: answer = value("page").map { $0 == "1" } ?? true ? comic.map(post) : []
         case "/pools.json", "/pools/7.json":
