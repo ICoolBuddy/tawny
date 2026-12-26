@@ -10,7 +10,8 @@ struct AccountsView: View {
 
     var body: some View {
         PanePage {
-            ForEach(session.names.indices, id: \.self) { at in
+            ForEach(spots("account", session.names)) { spot in
+                let at = spot.at
                 let name = session.names[at], on = name == session.name
                 Button { session.turnOn(name) } label: {
                     HStack(spacing: 9) {
@@ -189,7 +190,8 @@ struct StorageView: View {
             Button { Pictures.shared.clear(); cached = 0; Haptics.play(.success) } label: { RowLabel(image: "trash", title: "Clear seen posts", color: .down).pane() }.disabled(cached == 0).accessibilityIdentifier("storage.clear")
             if !largest.isEmpty {
                 SectionName("Largest downloads")
-                ForEach(largest.indices, id: \.self) { at in
+                ForEach(spots("large", largest.map(\.id))) { spot in
+                    let at = spot.at
                     let id = largest[at].id
                     Button { if picked.remove(id) == nil { picked.insert(id) }; Haptics.play(.click) } label: {
                         HStack(spacing: 8) {
@@ -234,7 +236,8 @@ struct HiddenView: View {
         let tags = session.hiddenTags
         PanePage {
             if tags.isEmpty { Text("Hold a tag on a post to hide everything with it on this Watch. The blacklist of your account stays as it is.").font(.footnote).foregroundStyle(Color.wordsSecond).multilineTextAlignment(.center).padding(10) }
-            ForEach(tags.indices, id: \.self) { at in
+            ForEach(spots("tag", tags)) { spot in
+                let at = spot.at
                 Button { session.show(tags[at]) } label: { RowLabel(title: readable(tags[at]), value: "Show").pane(Outer.row(at, of: tags.count)) }
             }
         }

@@ -131,12 +131,14 @@ struct PlaylistsView: View {
             if lists.isEmpty {
                 Text(videos.isEmpty ? "Save a video first: open its post and tap the arrow." : "Make one from your saved videos. A name comes by itself.").font(.footnote).foregroundStyle(Color.wordsSecond).multilineTextAlignment(.center).padding(10)
             }
-            ForEach(lists.indices, id: \.self) { at in
+            ForEach(spots("list", lists.map(\.id))) { spot in
+                let at = spot.at
                 NavigationLink(value: Route.playlist(lists[at].id)) { row(lists[at], Outer.row(at, of: lists.count)) }.accessibilityIdentifier("playlist.\(lists[at].id)")
             }
             if !smart.isEmpty {
                 SectionName("Fill themselves")
-                ForEach(smart.indices, id: \.self) { at in
+                ForEach(spots("smart", smart.map(\.name))) { spot in
+                    let at = spot.at
                     NavigationLink(value: Route.smart(smart[at].name, smart[at].posts)) {
                         let posts = library.posts(smart[at].posts)
                         HStack(spacing: 9) {
@@ -210,7 +212,8 @@ struct PlaylistView: View {
             .disabled(entries.allSatisfy { $0.file == nil })
             .padding(.bottom, 4)
             if orders { Text(lifted == nil ? "Tap a video to pick it up" : "Tap where it goes").font(.footnote.weight(.semibold)).foregroundStyle(Color.amber).frame(height: 26) }
-            ForEach(entries.indices, id: \.self) { at in
+            ForEach(spots("video", entries.map(\.id))) { spot in
+                let at = spot.at
                 let entry = entries[at]
                 Button { tap(entry.id, list) } label: { VideoRow(entry: entry, isOn: list.post == entry.id, outer: Outer.row(at, of: entries.count), shows: orders ? "line.3.horizontal" : nil) }
                     .overlay { if lifted == entry.id { Outer.row(at, of: entries.count).shape().stroke(Color.amber, lineWidth: 2) } }
@@ -328,7 +331,7 @@ struct VideoRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Color.clear.frame(width: 56, height: 40).overlay { SavedPicture(post: entry.post, pixels: 130) }.clipShape(RoundedRectangle(cornerRadius: 8)).opacity(entry.file == nil ? 0.4 : 1)
+            Color.clear.frame(width: leavesRoom ? 46 : 56, height: 40).overlay { SavedPicture(post: entry.post, pixels: 130) }.clipShape(RoundedRectangle(cornerRadius: 8)).opacity(entry.file == nil ? 0.4 : 1)
             VStack(alignment: .leading, spacing: 0) {
                 Text(entry.post.artists.first.map(readable) ?? "Unknown artist").font(.body.weight(.semibold)).foregroundStyle(isOn ? Color.amber : .words).lineLimit(1).minimumScaleFactor(0.8)
                 Text(entry.problem ?? (entry.file == nil ? "Loading" : clock(entry.post.duration ?? 0))).font(.footnote.monospacedDigit()).foregroundStyle(entry.problem == nil ? Color.wordsSecond : .warn).lineLimit(1)
@@ -359,7 +362,8 @@ struct SmartView: View {
                 Button { opened = Opened(PlayContext.of(posts, name, shuffles: true)) } label: { PaneLabel(image: "shuffle", text: "Shuffle").pane(.bottomRight) }.frame(width: 64)
             }
             .padding(.bottom, 4)
-            ForEach(entries.indices, id: \.self) { at in
+            ForEach(spots("video", entries.map(\.id))) { spot in
+                let at = spot.at
                 Button { opened = Opened(PlayContext.of(posts, name, first: entries[at].id)) } label: { VideoRow(entry: entries[at], outer: Outer.row(at, of: entries.count)) }
             }
             Button { kept = true; library.makePlaylist(name, entries.map(\.post)); Haptics.play(.success) } label: { RowLabel(image: kept ? "checkmark" : "text.badge.plus", title: kept ? "Kept" : "Keep as my own").pane() }.disabled(kept).padding(.top, 6)
@@ -386,7 +390,8 @@ struct PickVideos: View {
         NavigationStack {
             PanePage {
                 if videos.isEmpty { Text(there.isEmpty ? "No saved videos yet. Open a post and tap the arrow." : "All your saved videos are in it.").font(.footnote).foregroundStyle(Color.wordsSecond).multilineTextAlignment(.center).padding(10) }
-                ForEach(videos.indices, id: \.self) { at in
+                ForEach(spots("video", videos.map(\.id))) { spot in
+                    let at = spot.at
                     let id = videos[at].id, number = picked.firstIndex(of: id)
                     Button { if let number { picked.remove(at: number) } else { picked.append(id) }; Haptics.play(.click) } label: {
                         VideoRow(entry: videos[at], outer: Outer.row(at, of: videos.count), leavesRoom: true)
@@ -436,7 +441,8 @@ struct AddToPlaylist: View {
         NavigationStack {
             PanePage {
                 Button { library.makePlaylist(name, posts); Haptics.play(.success); dismiss() } label: { RowLabel(image: "plus", title: "New playlist", detail: "“\(name)”").pane(lists.isEmpty ? .all : .top) }.accessibilityIdentifier("add.new")
-                ForEach(lists.indices, id: \.self) { at in
+                ForEach(spots("list", lists.map(\.id))) { spot in
+                    let at = spot.at
                     let list = lists[at], isIn = ids.allSatisfy(list.posts.contains)
                     Button {
                         if isIn { library.change(playlist: list.id) { $0.posts.removeAll(where: ids.contains) } } else { library.add(posts, to: list.id) }
@@ -483,7 +489,8 @@ struct NamePlaylist: View {
         let shown = (0..<min(3, all.count)).map { all[(from + $0) % all.count] }
         NavigationStack {
             PanePage {
-                ForEach(shown.indices, id: \.self) { at in
+                ForEach(spots("name", shown)) { spot in
+                    let at = spot.at
                     Button { rename(shown[at]) } label: { RowLabel(title: shown[at]).pane(Outer.row(at, of: shown.count)) }.accessibilityIdentifier("name.\(at)")
                 }
                 HStack(spacing: 2) {

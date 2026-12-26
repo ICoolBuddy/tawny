@@ -455,7 +455,8 @@ private struct UpNext: View {
             PanePage {
                 if let play = player.play {
                     let entries = Library.shared.entries([play.queue.current] + play.queue.upcoming)
-                    ForEach(entries.indices, id: \.self) { at in
+                    ForEach(spots("next", entries.map(\.id))) { spot in
+                        let at = spot.at
                         Button { player.go(to: entries[at].id); dismiss() } label: { VideoRow(entry: entries[at], isOn: at == 0, outer: Outer.row(at, of: entries.count), shows: at == 0 ? "waveform" : nil) }
                             .accessibilityIdentifier("next.\(at)")
                     }

@@ -26,7 +26,8 @@ struct LibraryView: View {
                 }
                 if part == .all || part == .comics {
                     let comics = library.shelf.comics
-                    ForEach(comics.indices, id: \.self) { at in
+                    ForEach(spots("comic", comics.map(\.id))) { spot in
+                        let at = spot.at
                         NavigationLink(value: Route.comic(comics[at].id)) { row(comics[at]).pane(Outer.row(at, of: comics.count)) }
                             .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in SwipeGuard.hold(); Haptics.play(.click); heldComic = comics[at] })
                             .accessibilityIdentifier("comic.\(comics[at].id)")

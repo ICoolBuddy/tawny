@@ -41,7 +41,8 @@ struct ComicsView: View {
             if text.isEmpty, let first = comics.marks.first {
                 last(first)
                 let others = Array(comics.marks.dropFirst().prefix(12))
-                ForEach(others.indices, id: \.self) { at in
+                ForEach(spots("mark", others.map(\.id))) { spot in
+                    let at = spot.at
                     let mark = others[at]
                     NavigationLink(value: Route.comic(mark.id)) {
                         row(mark.title, detail(mark), isNew: newPages[mark.id] != nil) { RemotePicture(url: mark.picture, pixels: 130) }.pane(at == others.count - 1 ? .bottom : [])
@@ -55,7 +56,8 @@ struct ComicsView: View {
             SectionName(text.isEmpty ? "New pages" : "Found")
             if let problem { Text(problem).font(.footnote).padding(8) } else if let pools {
                 if pools.isEmpty { Text("No comic has this in its name.").font(.footnote).foregroundStyle(Color.wordsSecond).padding(8) }
-                ForEach(pools.indices, id: \.self) { at in
+                ForEach(spots("pool", pools.map(\.id))) { spot in
+                    let at = spot.at
                     let pool = pools[at]
                     NavigationLink(value: Route.comic(pool.id)) {
                         row(pool.title, "\(pool.post_count ?? pool.post_ids.count) pages", isNew: false) { if let cover = covers[pool.id] { PostPicture(post: cover, pixels: 130) } }.pane(Outer.row(at, of: pools.count))

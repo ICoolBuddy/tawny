@@ -188,7 +188,7 @@ private struct Loaded<Item: Identifiable, Row: View>: View {
                 Button { attempt += 1 } label: { RowLabel(image: "arrow.clockwise", title: "Try Again").pane() }
             } else if let items {
                 if items.isEmpty { Text(empty).font(.footnote).foregroundStyle(Color.wordsSecond).multilineTextAlignment(.center).padding(10) }
-                ForEach(items.indices, id: \.self) { row(items[$0], Outer.row($0, of: items.count)) }
+                ForEach(spots("item", items.map(\.id))) { row(items[$0.at], Outer.row($0.at, of: items.count)) }
             } else { LoadingMark().padding(.top, 30) }
         }
         .buttonStyle(.safe)
@@ -252,7 +252,8 @@ struct SearchView: View {
             if !text.isEmpty {
                 SectionName("Which one?")
                 let own = !suggestions.contains { $0.name == asTag }
-                ForEach(suggestions.indices, id: \.self) { at in
+                ForEach(spots("suggestion", suggestions.map(\.name))) { spot in
+                    let at = spot.at
                     Button { add(suggestions[at].name) } label: { suggestion(suggestions[at]).pane(Outer.row(at, of: suggestions.count + (own ? 1 : 0))) }.accessibilityIdentifier("suggestion.\(suggestions[at].name)")
                 }
                 if own { Button { add(asTag) } label: { RowLabel(title: readable(asTag), detail: "As it was said").pane(suggestions.isEmpty ? .all : .bottom) } }
@@ -268,7 +269,8 @@ struct SearchView: View {
             Choice(options: [(Only.pictures, "Pictures"), (.video, "Video"), (.sound, "Sound")], value: Binding { only } set: { only = only == $0 ? .all : $0 })
             if text.isEmpty, tags.isEmpty, !recent.isEmpty {
                 SectionName("Recent")
-                ForEach(recent.indices, id: \.self) { at in
+                ForEach(spots("recent", recent)) { spot in
+                    let at = spot.at
                     NavigationLink(value: Route.feed(.search(recent[at]), recent[at].split(separator: " ").map { readable(String($0)) }.joined(separator: ", "))) {
                         RowLabel(image: "clock.arrow.circlepath", title: recent[at].split(separator: " ").map { readable(String($0)) }.joined(separator: ", ")).pane(Outer.row(at, of: recent.count))
                     }

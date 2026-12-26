@@ -248,6 +248,14 @@ struct Choice<Value: Hashable>: View {
 }
 
 /// A page made of blocks of panes.
+/// A row of a page. Two loops of one lazy stack that both count from 0 get mixed up: a row is drawn in the place of another one. So each has a name of its own.
+struct Spot: Identifiable {
+    let at: Int
+    let id: String
+}
+
+func spots(_ name: String, _ ids: [some Hashable]) -> [Spot] { ids.enumerated().map { Spot(at: $0.offset, id: "\(name) \($0.element)") } }
+
 func videoCount(_ count: Int) -> String { count == 1 ? "1 video" : "\(count) videos" }
 
 struct PanePage<Content: View>: View {
