@@ -104,6 +104,10 @@ final class FeedModel: ObservableObject {
 
     private var cache: URL? {
         guard let feed, Self.first.contains(feed) else { return nil }
+        #if DEBUG
+        // To see what stands there while loading, nothing may be known from before.
+        if UserDefaults.standard.bool(forKey: "TawnyDemoSlow") { return nil }
+        #endif
         return Self.file(feed)
     }
 
