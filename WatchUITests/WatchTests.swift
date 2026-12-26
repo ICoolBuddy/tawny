@@ -31,6 +31,14 @@ final class WatchTests: XCTestCase {
         XCTAssertTrue(thing(id).isHittable, "\(id) cannot be reached", line: line)
     }
 
+    /// An entry of the menu, wherever it is.
+    private func choose(_ name: String, line: UInt = #line) {
+        let entry = app.staticTexts[name].firstMatch
+        for _ in 0..<12 where !(entry.exists && entry.isHittable) { XCUIDevice.shared.rotateDigitalCrown(delta: 0.3) }
+        XCTAssertTrue(entry.isHittable, "\(name) is not in the menu", line: line)
+        entry.tap()
+    }
+
     func testTimelineAndPictures() {
         launch()
         wait("card.200")
@@ -109,7 +117,7 @@ final class WatchTests: XCTestCase {
         wait("menu")
         sleep(1)
         shot("10 menu")
-        app.staticTexts["Downloads"].firstMatch.tap()
+        choose("Downloads")
         wait("saved.199")
         sleep(1)
         shot("11 downloads")
@@ -123,9 +131,8 @@ final class WatchTests: XCTestCase {
         wait("card.200")
         app.swipeRight()
         wait("menu")
-        for (name, number) in [("Search", 13), ("Popular", 14), ("Saved searches", 15), ("Followed tags", 16), ("Settings", 17)] {
-            for _ in 0..<8 where !app.staticTexts[name].firstMatch.isHittable { XCUIDevice.shared.rotateDigitalCrown(delta: 0.3) }
-            app.staticTexts[name].firstMatch.tap()
+        for (name, number) in [("Search", 13), ("Favourites", 30), ("Popular", 14), ("Saved searches", 15), ("Followed tags", 16), ("Settings", 17)] {
+            choose(name)
             sleep(2)
             shot("\(number) \(name.lowercased())")
             app.navigationBars.buttons.firstMatch.tap()
@@ -151,7 +158,7 @@ final class WatchTests: XCTestCase {
         wait("card.200")
         app.swipeRight()
         wait("menu")
-        app.staticTexts["Downloads"].firstMatch.tap()
+        choose("Downloads")
         wait("library.listen")
         reach("saved.199")
         sleep(1)
@@ -190,7 +197,7 @@ final class WatchTests: XCTestCase {
         wait("card.200")
         app.swipeRight()
         wait("menu")
-        app.staticTexts["Comics"].firstMatch.tap()
+        choose("Comics")
         wait("comic.7")
         sleep(1)
         shot("24 comics")
@@ -213,7 +220,7 @@ final class WatchTests: XCTestCase {
         wait("card.200")
         app.swipeRight()
         wait("menu")
-        app.staticTexts["Comics"].firstMatch.tap()
+        choose("Comics")
         wait("mark.7")
         sleep(1)
         shot("27 comics, continue")
@@ -226,7 +233,7 @@ final class WatchTests: XCTestCase {
         wait("mark.7")
         app.navigationBars.buttons.firstMatch.tap()
         wait("menu")
-        app.staticTexts["Downloads"].firstMatch.tap()
+        choose("Downloads")
         wait("comic.7")
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '30 pages'")).firstMatch.waitForExistence(timeout: 40), "not all pages were saved")
         shot("29 saved comic")

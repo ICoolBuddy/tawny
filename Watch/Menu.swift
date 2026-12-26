@@ -8,6 +8,7 @@ struct MenuView: View {
         List {
             item("Search", "magnifyingglass", .search)
             item("Downloads", "arrow.down.circle", .library, library.entries.isEmpty ? nil : "\(library.alone.count + library.comics.count)")
+            item("Favourites", "heart", .feed(.favourites, "Favourites"))
             item("Comics", "book", .comics)
             item("Newest", "clock", .feed(.newest, "Newest"))
             item("Popular", "flame", .popular)
