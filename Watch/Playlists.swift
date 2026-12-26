@@ -210,7 +210,7 @@ struct PlaylistView: View {
                 Button { opened = Opened(PlayContext.of(list, shuffles: true)) } label: { PaneLabel(image: "shuffle", text: "Shuffle").pane(.bottomRight) }.frame(width: 64).accessibilityIdentifier("playlist.shuffle")
             }
             .disabled(entries.allSatisfy { $0.file == nil })
-            .padding(.bottom, 4)
+            ListenRow(entries: entries) { opened = Opened(PlayContext.of(list), listens: true) }
             if orders { Text(lifted == nil ? "Tap a video to pick it up" : "Tap where it goes").font(.footnote.weight(.semibold)).foregroundStyle(Color.amber).frame(height: 26) }
             ForEach(spots("video", entries.map(\.id))) { spot in
                 let at = spot.at
@@ -306,6 +306,18 @@ struct PlaylistHead: View {
     }
 }
 
+/// The same list without the pictures.
+struct ListenRow: View {
+    let entries: [Library.Entry]
+    let start: () -> Void
+    var body: some View {
+        Button(action: start) { RowLabel(image: "headphones", title: "Listen", height: 40).pane() }
+            .disabled(!entries.contains { $0.file != nil && $0.post.hasSound })
+            .accessibilityIdentifier("playlist.listen")
+            .padding(.top, 2).padding(.bottom, 4)
+    }
+}
+
 struct PlayLabel: View {
     let title: String
     var detail: String?
@@ -362,6 +374,7 @@ struct SmartView: View {
                 Button { opened = Opened(PlayContext.of(posts, name, shuffles: true)) } label: { PaneLabel(image: "shuffle", text: "Shuffle").pane(.bottomRight) }.frame(width: 64)
             }
             .padding(.bottom, 4)
+            ListenRow(entries: entries) { opened = Opened(PlayContext.of(posts, name), listens: true) }
             ForEach(spots("video", entries.map(\.id))) { spot in
                 let at = spot.at
                 Button { opened = Opened(PlayContext.of(posts, name, first: entries[at].id)) } label: { VideoRow(entry: entries[at], outer: Outer.row(at, of: entries.count)) }

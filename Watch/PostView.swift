@@ -16,6 +16,8 @@ struct PostView: View {
     @State private var held: String?
     @AppStorage(Prefs.hasOpened) private var hasOpened = false
     @Namespace private var pictures
+    @State private var takes = 0
+    @State private var rests = false
 
     /// In the site's order; artists stand on top of the page already.
     private static let kinds = [("contributor", "Contributors"), ("copyright", "Series"), ("character", "Characters"), ("species", "Species"), ("general", "Tags"), ("lore", "Lore"), ("meta", "About the file")]
@@ -47,6 +49,16 @@ struct PostView: View {
                 about
             }
             .padding(.horizontal, 4).padding(.bottom, 12)
+        }
+        .scrollDisabled(rests)
+        .id(takes)
+        .task {
+            guard panelWay == 3 || panelWay == 4 else { return }
+            try? await Task.sleep(for: .seconds(0.5))
+            if panelWay == 4 { takes = 1; return }
+            rests = true
+            try? await Task.sleep(for: .seconds(0.1))
+            rests = false
         }
         .buttonStyle(.safe)
         .accessibilityIdentifier("post")

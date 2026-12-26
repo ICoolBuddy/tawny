@@ -16,8 +16,8 @@ extension View {
     func viewer(_ opened: Binding<Opened?>, from pictures: Namespace.ID? = nil) -> some View { modifier(ViewerCover(opened: opened, pictures: pictures)) }
 }
 
-/// Trial: which way from the panel to a page leaves the crown alive.
-private var panelWay: Int {
+/// Trial: what leaves the crown alive on the page one comes to from the panel. 1: the panel is no sheet. 2: no panel at all. 3, 4: the page takes the crown again. 5: as it was, only closed.
+var panelWay: Int {
     #if DEBUG
     UserDefaults.standard.integer(forKey: "panelWay")
     #else
@@ -37,11 +37,11 @@ private struct ViewerCover: ViewModifier {
         content.fullScreenCover(item: $opened, onDismiss: {
             guard let next else { return }
             self.next = nil
-            if panelWay == 1 { Task { try? await Task.sleep(for: .seconds(0.6)); navigator.path.append(next) } } else { navigator.path.append(next) }
+            navigator.path.append(next)
         }) { opened in
-            if let pictures, !isCalm, panelWay != 2 {
-                Viewer(opened) { if panelWay == 4 { navigator.path.append($0) } else { next = $0 } }.navigationTransition(.zoom(sourceID: opened.post.id, in: pictures))
-            } else { Viewer(opened) { if panelWay == 4 { navigator.path.append($0) } else { next = $0 } } }
+            if let pictures, !isCalm {
+                Viewer(opened) { next = $0 }.navigationTransition(.zoom(sourceID: opened.post.id, in: pictures))
+            } else { Viewer(opened) { next = $0 } }
         }
     }
 }
@@ -56,6 +56,7 @@ struct Viewer: View {
     @State private var showsQueue = false
     /// Where to go when the panel has closed.
     @State private var chosen: Route?
+    @State private var after: (() -> Void)?
     @State private var tells = false
     @AppStorage(Prefs.hasHeld) private var hasHeld = 0
     private let go: (Route) -> Void
@@ -82,8 +83,17 @@ struct Viewer: View {
         }
         .simultaneousGesture(swipe)
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in if !isZoomed, !player.listens { openPanel() } })
-        .sheet(isPresented: $showsPanel, onDismiss: { if let chosen { go(chosen); self.chosen = nil; close() } }) {
-            ViewerPanel(post: player.post) { if panelWay == 3 { go($0); close() } else { chosen = $0; showsPanel = false } }
+        .overlay {
+            if showsPanel, panelWay == 1 {
+                ZStack {
+                    Color.black.opacity(0.72).ignoresSafeArea().onTapGesture { showsPanel = false }
+                    panel { go($0); showsPanel = false; close() }.padding(.top, 34)
+                }
+                .transition(.opacity)
+            }
+        }
+        .sheet(isPresented: Binding { showsPanel && panelWay != 1 } set: { showsPanel = $0 }, onDismiss: { if let chosen { go(chosen); self.chosen = nil; close() }; after?(); after = nil }) {
+            panel { chosen = $0; showsPanel = false }
         }
         .sheet(isPresented: $showsQueue) { UpNext(player: player) }
         .task {
@@ -106,6 +116,13 @@ struct Viewer: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("viewer")
         .privacyCover()
+    }
+
+    /// What is chosen here happens when the panel is gone.
+    private func panel(_ go: @escaping (Route) -> Void) -> some View {
+        func then(_ work: @escaping () -> Void) { if panelWay == 1 { showsPanel = false; work() } else { after = work; showsPanel = false } }
+        return ViewerPanel(post: player.post, go: go, listen: player.post.kind == .video && player.post.hasSound ? { then { player.toggleListening() } } : nil,
+                           queue: player.play != nil ? { then { showsQueue = true } } : nil)
     }
 
     @ViewBuilder private var page: some View {
@@ -143,6 +160,7 @@ struct Viewer: View {
 
     private func openPanel() {
         guard !isClosing, !showsPanel else { return }
+        if panelWay == 2 { go(.post(player.post)); return close() }
         hasHeld = 2
         tells = false
         Haptics.play(.click)

@@ -157,6 +157,10 @@ struct ViewerPanel: View {
     let post: Post
     /// Opens the post, or the artist's posts, when the large view has closed.
     let go: (Route) -> Void
+    /// Only for a video.
+    var listen: (() -> Void)?
+    /// Only in a playlist.
+    var queue: (() -> Void)?
 
     var body: some View {
         ScrollView {
@@ -170,6 +174,12 @@ struct ViewerPanel: View {
                     }
                 }
                 .buttonStyle(.safe)
+                HStack(spacing: 2) {
+                    if let listen { Button(action: listen) { PaneLabel(image: "headphones", text: "Sound only", color: .amber, second: .words).pane(queue == nil ? .all : .left) }.accessibilityIdentifier("panel.listen") }
+                    if let queue { Button(action: queue) { PaneLabel(image: "list.triangle", text: "Up next", color: .amber, second: .words).pane(listen == nil ? .all : .right) }.accessibilityIdentifier("panel.queue") }
+                }
+                .buttonStyle(.safe)
+                .padding(.top, 4)
             }
             .padding(.horizontal, 4)
         }

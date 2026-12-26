@@ -126,12 +126,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { part: crown, tests: "testCrownAfterPanel" }
           - { part: look, tests: "testTimelineAndPictures testNothingIsShownWithTheWristDown testSignedOut testPullToRefresh" }
           - { part: play, tests: "testVideo testPostAndDownload testStorageAndMenu" }
           - { part: menu, tests: "testOtherScreens testSaveAListAndListen" }
           - { part: comic, tests: "testComic testSwipeBack testAccounts" }
-          - { part: lists, tests: "testPlaylists testSaveASearch" }
-          - { part: panel, tests: "testPanel testCrownAfterPanel" }
+          - { part: lists, tests: "testPlaylists" }
+          - { part: panel, tests: "testPanel testSaveASearch" }
     steps:
       - uses: actions/download-artifact@v6
         with:

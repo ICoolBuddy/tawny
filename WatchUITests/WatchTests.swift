@@ -305,6 +305,23 @@ final class WatchTests: XCTestCase {
         gone("viewer")
         wait("playlist.play")
         shot("45 a playlist, left")
+        // Only the sound, in the list of the videos that are here.
+        app.navigationBars.buttons.firstMatch.tap()
+        wait("playlist.1")
+        sleep(1)
+        shot("46 playlists, one begun")
+        thing("playlist.1").tap()
+        wait("playlist.listen")
+        thing("playlist.listen").tap()
+        wait("listen.on", 25)
+        thing("listen.shuffle").tap()
+        thing("listen.sleep").tap()
+        sleep(1)
+        shot("47 a playlist, sound only")
+        thing("listen.queue").tap()
+        wait("next.0")
+        sleep(1)
+        shot("48 up next")
     }
 
     /// What can be done from the large view, and the way from there to the post.
@@ -335,40 +352,45 @@ final class WatchTests: XCTestCase {
         }
     }
 
-    /// The crown has to scroll the post one comes to from the large view.
+    /// The crown has to scroll the post one comes to from the large view. 6 is the plain way from the list, to compare with.
     func testCrownAfterPanel() {
         var told: [String] = []
-        for way in 0..<5 {
+        for way in [6, 1, 2, 3, 4, 5] {
             launch("-panelWay", "\(way)")
             wait("card.200")
-            thing("card.200").tap()
-            wait("photo")
-            sleep(1)
-            thing("photo").press(forDuration: 0.9)
-            wait("panel")
-            sleep(1)
-            thing("panel.open").tap()
-            gone("viewer")
-            wait("post")
+            if way == 6 {
+                reach("open.200")
+                thing("open.200").tap()
+            } else {
+                thing("card.200").tap()
+                wait("photo")
+                sleep(1)
+                thing("photo").press(forDuration: 0.9)
+                if way != 2 {
+                    wait("panel")
+                    sleep(1)
+                    if way == 1 { shot("59 panel over the picture") }
+                    if way == 5 { app.buttons["Close"].firstMatch.tap(); gone("panel"); app.swipeDown() } else { thing("panel.open").tap() }
+                }
+                gone("viewer")
+            }
+            if way != 5 { wait("post") }
             sleep(2)
-            let artist = thing("artist.north_hill")
+            let mark = thing(way == 5 ? "card.200" : "artist.north_hill")
             func moves(_ work: () -> Void) -> Bool {
                 // Scrolled far away it does not exist any more, and asking for its frame would end the test.
-                func place() -> CGFloat { artist.exists ? artist.frame.minY : -1000 }
+                func place() -> CGFloat { mark.exists ? mark.frame.minY : -1000 }
                 let before = place()
                 work()
                 sleep(1)
                 return abs(place() - before) > 5
             }
             let crown = moves { XCUIDevice.shared.rotateDigitalCrown(delta: 0.5) }
-            let finger = moves { app.swipeUp(velocity: .slow) }
-            let after = moves { XCUIDevice.shared.rotateDigitalCrown(delta: -0.5) }
-            told.append("way \(way): crown \(crown), finger \(finger), crown after the finger \(after)")
+            told.append("way \(way): \(crown)")
             print("CROWN " + told.last!)
-            shot("60 way \(way)")
             app.terminate()
         }
-        XCTAssertFalse(told.contains { $0.contains("crown false") }, told.joined(separator: "; "))
+        XCTAssertFalse(told.contains { $0.contains("false") }, told.joined(separator: "; "))
     }
 
     /// From the middle of the screen, not only from its edge; a movement up and down stays scrolling.
