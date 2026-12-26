@@ -14,7 +14,11 @@ public struct Round: Sendable {
         case whole(Data)
         /// Nothing is at this place: the file is shorter than thought.
         case tooFar
-        case gone, refused
+        case gone
+        /// Too much was asked for, or the server is not well: not this file's fault.
+        case busy(Int)
+        /// An answer nobody can use, and what it was.
+        case refused(String)
         case broken(Error)
     }
 
@@ -39,8 +43,11 @@ public struct Round: Sendable {
         return Round(ranges, ranges.indices.compactMap { answers[$0] })
     }
 
+    /// 421 is the site's own word for it.
+    private static func isBusy(_ status: Int) -> Bool { status == 421 || status == 429 || status >= 500 }
+
     init(_ ranges: [Range<Int64>], _ answers: [Result<Answer, Error>]) {
-        for case .success(let answer) in answers where ranges.count > 1 && (answer.status == 429 || answer.status >= 500) { isCrowded = true }
+        for case .success(let answer) in answers where ranges.count > 1 && Self.isBusy(answer.status) { isCrowded = true }
         for case .failure in answers { hasBreak = true }
         var place = ranges.first?.lowerBound ?? 0
         for (range, answer) in zip(ranges, answers) {
@@ -52,15 +59,15 @@ public struct Round: Sendable {
             case .success(let answer):
                 switch answer.status {
                 case 206:
-                    if let its = answer.range, its.start == place, its.count == answer.data.count, !answer.data.isEmpty {
+                    if let its = answer.range, let held = its.held(asked: range, got: Int64(answer.data.count)), held.lowerBound == place {
                         pieces.append(answer.data)
-                        place += Int64(answer.data.count)
+                        place = held.upperBound
                         total = its.total
-                    } else { stop = .refused }
+                    } else { stop = .refused("206, \(answer.range.map { "\($0.start)+\($0.count)/\($0.total)" } ?? "no range"), \(answer.data.count) bytes for \(range.lowerBound)+\(range.count)") }
                 case 200: stop = .whole(answer.data)
                 case 416: stop = .tooFar
                 case 403, 404, 410: stop = .gone
-                default: stop = .refused
+                case let status: stop = Self.isBusy(status) ? .busy(status) : .refused("\(status)")
                 }
             }
             // What came before the break counts; the next round shows whether it stays that way.

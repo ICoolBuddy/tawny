@@ -39,7 +39,7 @@ final class Library: ObservableObject {
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpAdditionalHeaders = ["User-Agent": Site.agent]
-        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForRequest = 60
         configuration.urlCache = nil
         return URLSession(configuration: configuration)
     }()
@@ -212,7 +212,14 @@ final class Library: ObservableObject {
 
     // MARK: Working
 
-    private enum Trouble: Error { case gone, full }
+    private enum Trouble: Error { case gone, full, busy }
+    private static let notLoaded = "Could not be loaded"
+
+    /// The app is opened again: what failed then may work now.
+    func tryFailed() {
+        let failed = shelf.items.values.filter { $0.problem == Self.notLoaded }.map(\.id)
+        if failed.isEmpty { goOn() } else { tryAgain(failed) }
+    }
 
     /// Loads what is still missing. Called whenever the app comes to the front, too.
     func goOn() {
@@ -243,10 +250,16 @@ final class Library: ObservableObject {
     }
 
     private func work() async {
-        var broken = 0
+        var broken = 0, before: (id: Int, bytes: Int64) = (0, 0)
         defer { busy = nil }
         while let entry = shelf.pending {
             busy = entry.id
+            // Something came since the last break: this is a slow connection, not a dead one.
+            func gained() -> Bool {
+                let bytes = Self.source(of: entry, entry.stage).map { Self.size(Courier.folder.appending(path: "part-\($0.name)")) } ?? 0
+                defer { before = (entry.id, bytes) }
+                return before.id == entry.id && bytes > before.bytes
+            }
             do {
                 let sent = Self.sentSound(entry.id)
                 if entry.stage == .sound, FileManager.default.fileExists(atPath: sent.path) {
@@ -266,24 +279,29 @@ final class Library: ObservableObject {
                 update(entry.id) { if $0.stage == .sound { $0.stage = .done } else { $0.problem = "Not on the site any more" } }
             } catch Trouble.full {
                 update(entry.id) { if $0.stage == .sound { $0.stage = .done } else { $0.problem = "The \(Device.name) is full" } }
+            } catch Trouble.busy {
+                broken = gained() ? 1 : broken + 1
+                isWaitingForNetwork = true
+                if broken > 5, Courier.shared.isAway { break }
+                try? await Task.sleep(for: .seconds(min(120, 5 << min(broken, 5))))
             } catch {
                 guard shelf.items[entry.id] != nil else { busy = nil; sweep(); continue }
                 Log.add("download: \((error as NSError).domain) \((error as NSError).code)")
                 if (error as? CocoaError)?.code == .fileWriteOutOfSpace {
                     update(entry.id) { if $0.stage == .sound { $0.stage = .done } else { $0.problem = "The \(Device.name) is full" } }
                 } else if let code = (error as? URLError)?.code, code != .badServerResponse {
-                    broken += 1
+                    broken = gained() ? 1 : broken + 1
                     isWaitingForNetwork = true
-                    // Later, when the app is opened again. What has arrived stays.
-                    if broken > 5 { break }
-                    try? await Task.sleep(for: .seconds(min(30, 2 << broken)))
+                    // Later, when the app is opened again. What has arrived stays. While somebody looks at it, it goes on trying.
+                    if broken > 5, Courier.shared.isAway { break }
+                    try? await Task.sleep(for: .seconds(min(30, 1 << min(broken, 5))))
                 } else {
                     // This file's own fault: it must not hold up all the others.
                     update(entry.id) {
                         $0.failures += 1
-                        if $0.failures >= 3 { if $0.stage == .sound { $0.stage = .done } else { $0.problem = "Could not be loaded" } }
+                        if $0.failures >= 3 { if $0.stage == .sound { $0.stage = .done } else { $0.problem = Self.notLoaded } }
                     }
-                    try? await Task.sleep(for: .seconds(2))
+                    try? await Task.sleep(for: .seconds(3))
                 }
             }
             // A break in the connection is no reason to begin the bar again.
@@ -487,6 +505,8 @@ final class Library: ObservableObject {
             if total > 0 {
                 progress[id] = meter.part(of: name, done: done, total: total, finished: Courier.pieces())
                 if done == total { return part }
+                // Longer than the site said: ask it again.
+                if done > total { total = 0; continue }
                 if let piece = Courier.piece(of: name, at: done, total: total) {
                     try await Task.detached { try Self.join(piece, to: part, at: done) }.value
                     continue
@@ -526,7 +546,14 @@ final class Library: ObservableObject {
                 try Data().write(to: part)
                 continue
             case .gone: throw Trouble.gone
-            case .refused: throw URLError(.badServerResponse)
+            case .busy(let status):
+                refused = Date()
+                Log.add("app: busy, \(status)")
+                throw Trouble.busy
+            case .refused(let what):
+                refused = Date()
+                Log.add("app: refused, \(what)")
+                throw URLError(.badServerResponse)
             case .broken(let error): throw error
             }
             for data in round.pieces { try Self.append(data, to: part) }
@@ -579,6 +606,7 @@ final class Library: ObservableObject {
     /// Woken by the system because pieces arrived.
     func finishArrived() async {
         goOn()
-        for _ in 0..<40 where worker != nil { try? await Task.sleep(for: .milliseconds(500)) }
+        // See `Courier.wake`: four seconds of the fifteen are used already.
+        for _ in 0..<8 where worker != nil { try? await Task.sleep(for: .milliseconds(500)) }
     }
 }

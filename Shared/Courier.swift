@@ -111,7 +111,8 @@ final class Courier: NSObject, URLSessionDownloadDelegate {
     /// The session has to exist to hear of finished pieces.
     func wake() async {
         _ = session
-        for _ in 0..<40 where !eventsEnded { try? await Task.sleep(for: .milliseconds(200)) }
+        // watchOS ends the app when this takes longer than 15 seconds, its start included (crash reports of 2026-12-26). What is not put together by then waits as a file.
+        for _ in 0..<20 where !eventsEnded { try? await Task.sleep(for: .milliseconds(200)) }
         eventsEnded = false
         await Library.shared.finishArrived()
     }
@@ -132,16 +133,23 @@ final class Courier: NSObject, URLSessionDownloadDelegate {
         guard let piece = downloadTask.taskDescription.flatMap({ Piece(fileName: $0) }) else { return }
         let answer = downloadTask.response as? HTTPURLResponse
         let size = ((try? FileManager.default.attributesOfItem(atPath: location.path))?[.size] as? NSNumber)?.int64Value ?? 0
-        // After a broken link the system may ask without our range; the file then has another length and is of no use.
-        guard answer?.statusCode == 206, size == piece.length,
-              ContentRange(answer?.value(forHTTPHeaderField: "Content-Range")) == ContentRange(start: piece.offset, count: piece.length, total: piece.total) else {
-            Task { @MainActor in Log.add("background: piece refused, status \(answer?.statusCode ?? 0)") }
+        let range = ContentRange(answer?.value(forHTTPHeaderField: "Content-Range"))
+        // The system pauses and goes on by itself: what counts is which bytes are here, not what the last answer was about.
+        guard answer?.statusCode == 206, let range, range.total == piece.total, let held = range.held(asked: piece.offset..<piece.end, got: size) else {
+            let what = range.map { "\($0.start)+\($0.count)/\($0.total)" } ?? "no range"
+            Task { @MainActor in Log.add("background: piece refused, status \(answer?.statusCode ?? 0), \(what), \(size) bytes for \(piece.offset)+\(piece.length)/\(piece.total)") }
             return
         }
         // Now: the system deletes the file when this returns.
-        let target = Self.folder.appending(path: piece.fileName)
+        let target = Self.folder.appending(path: Piece(file: piece.file, offset: held.lowerBound, length: held.upperBound - held.lowerBound, total: piece.total).fileName)
         try? FileManager.default.removeItem(at: target)
         try? FileManager.default.moveItem(at: location, to: target)
-        Task { @MainActor in Log.add("background: piece arrived") }
+        let isRest = range.start != held.lowerBound
+        Task { @MainActor in Log.add("background: piece arrived\(isRest ? ", in parts" : "")") }
+    }
+
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let error = error as NSError?, error.code != NSURLErrorCancelled else { return }
+        Task { @MainActor in Log.add("background: \(error.domain) \(error.code)") }
     }
 }

@@ -39,7 +39,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
         Cover.shared.returned()
         Reel.shared.cover("away", false)
         Courier.shared.isAway = false
-        Library.shared.goOn()
+        Library.shared.tryFailed()
         Sync.shared.connected()
         Task { await Session.shared.refresh() }
     }

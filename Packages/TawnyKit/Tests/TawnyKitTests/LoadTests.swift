@@ -44,22 +44,53 @@ final class LoadTests: XCTestCase {
         XCTAssertEqual(all, file)
         guard case .tooFar = await round([100: 416]).end else { return XCTFail("too far") }
         guard case .gone = await round([100: 404]).end else { return XCTFail("gone") }
+        for status in [421, 429, 503] { guard case .busy(status) = await round([100: status]).end else { return XCTFail("busy") } }
+        guard case .refused("400") = await round([100: 400]).end else { return XCTFail("refused") }
+        guard case .refused("206, no range, 0 bytes for 100+100") = await round([100: 206]).end else { return XCTFail("nothing in it") }
     }
 
     func testSeveralPiecesAtOnce() {
         var steps = Steps()
         let mega: Int64 = 1_048_576
-        XCTAssertEqual(steps.next(done: 0, total: 0, count: 3), [0..<mega])
+        XCTAssertEqual(steps.next(done: 0, total: 0, count: 3), [0..<(mega / 2)])
+        // Not known yet, or slow: one at a time, so that something is finished before the wrist goes down.
+        XCTAssertEqual(steps.next(done: 10, total: 2 * mega, count: 3), [10..<(mega / 2 + 10)])
+        steps.loaded(mega / 2, in: 5, count: 1)
+        XCTAssertEqual(steps.next(done: 0, total: 40 * mega, count: 3), [0..<(mega / 4)])
+        // It carries more: several, larger ones, up to a limit.
+        steps = Steps()
+        steps.loaded(mega / 2, in: 0.5, count: 1)
         XCTAssertEqual(steps.next(done: 10, total: 2 * mega, count: 3), [10..<(mega + 10), (mega + 10)..<(2 * mega)])
         XCTAssertEqual(steps.next(done: 5, total: 6, count: 3), [5..<6])
         // Not what the system loads already.
         XCTAssertEqual(steps.next(done: 0, total: 40 * mega, count: 3, taken: [16 * mega, mega + 7]), [0..<mega, mega..<(mega + 7)])
         XCTAssertEqual(steps.next(done: 5, total: 40 * mega, count: 1, taken: [0, 5]), [5..<(mega + 5)])
-        // Fast: larger ones, up to a limit. Slow: smaller ones, so that a break costs little.
         for _ in 0..<5 { steps.loaded(12 * mega, in: 1, count: 3) }
         XCTAssertEqual(steps.next(done: 0, total: 100 * mega, count: 1), [0..<(4 * mega)])
+        // After a break one again.
+        steps.broke()
+        XCTAssertEqual(steps.next(done: 0, total: 100 * mega, count: 3), [0..<(2 * mega)])
         for _ in 0..<9 { steps.loaded(mega / 10, in: 1, count: 3) }
-        XCTAssertEqual(steps.next(done: 0, total: 100 * mega, count: 1), [0..<(mega / 2)])
+        XCTAssertEqual(steps.next(done: 0, total: 100 * mega, count: 3), [0..<(mega / 4)])
+    }
+
+    /// The Watch threw away 44 finished pieces in one afternoon: the system had paused them, and the last answer named only the rest.
+    func testWhatAnAnswerHolds() {
+        func held(_ start: Int64, _ count: Int64, of total: Int64 = 1000, asked: Range<Int64> = 100..<200, got: Int64) -> Range<Int64>? {
+            ContentRange(start: start, count: count, total: total).held(asked: asked, got: got)
+        }
+        XCTAssertEqual(held(100, 100, got: 100), 100..<200)
+        // Paused at 160 and gone on with: everything is here.
+        XCTAssertEqual(held(160, 40, got: 100), 100..<200)
+        XCTAssertEqual(held(950, 50, asked: 900..<1100, got: 100), 900..<1000)
+        // Only the rest, or cut short: still good for its place.
+        XCTAssertEqual(held(160, 40, got: 40), 160..<200)
+        XCTAssertEqual(held(100, 100, got: 70), 100..<170)
+        // Not certain which bytes these are.
+        XCTAssertNil(held(160, 40, got: 70))
+        XCTAssertNil(held(160, 140, got: 200))
+        XCTAssertNil(held(0, 100, got: 150))
+        XCTAssertNil(held(100, 100, got: 0))
     }
 
     private func post(_ id: Int, _ ext: String = "png", sample: Bool = true, width: Int = 256, size: Int = 900_000) -> Post {
