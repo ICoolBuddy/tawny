@@ -1,0 +1,12 @@
+17:12:19 test testTimelineAndPictures testVideo testOtherScreens testComic testPanel testCrownAfterPanel testTimelines (load 4)
+** TEST BUILD SUCCEEDED **
+build: 13 s, exit 0
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[TawnyWatchUITests.WatchTests testComic]' passed (99.577 seconds).
+Test Case '-[TawnyWatchUITests.WatchTests testCrownAfterPanel]' passed (82.000 seconds).
+Test Case '-[TawnyWatchUITests.WatchTests testOtherScreens]' passed (89.655 seconds).
+Test Case '-[TawnyWatchUITests.WatchTests testPanel]' passed (59.147 seconds).
+Test Case '-[TawnyWatchUITests.WatchTests testTimelineAndPictures]' passed (48.029 seconds).
+Test Case '-[TawnyWatchUITests.WatchTests testTimelines]' passed (107.663 seconds).
+Test Case '-[TawnyWatchUITests.WatchTests testVideo]' passed (36.215 seconds).
+test: 532 s, exit 0
