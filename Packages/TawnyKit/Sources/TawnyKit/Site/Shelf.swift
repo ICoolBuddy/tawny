@@ -143,6 +143,9 @@ public struct Shelf: Codable, Equatable, Sendable {
     public func posts(_ ids: [Int]) -> [Post] { ids.compactMap { items[$0]?.post } }
     public func comic(_ id: Int) -> Comic? { comics.first { $0.id == id } }
     public func playlist(_ id: Int) -> Playlist? { playlists.first { $0.id == id } }
+    /// The newest first; saved together, the newer post first. A dictionary alone has no order, and rows would jump.
+    public var newest: [Item] { items.values.sorted { ($0.added, $0.id) > ($1.added, $1.id) } }
+    public var largest: [Item] { items.values.filter { $0.bytes > 0 }.sorted { ($0.bytes, $0.id) > ($1.bytes, $1.id) } }
     public var bytes: Int64 { items.values.reduce(0) { $0 + $1.bytes } }
 
     /// What is loaded next: something to look at for every post first, the better sound after that; the oldest wish before newer ones.
@@ -184,7 +187,7 @@ public struct Shelf: Codable, Equatable, Sendable {
         isWhole = all.allSatisfy { $0.value != nil }
         // Something of the lists could not be read: nothing that is here may get lost for it.
         let used = Set(alone).union(comics.flatMap(\.posts)).union(playlists.flatMap(\.posts))
-        alone += items.values.filter { !used.contains($0.id) }.sorted { $0.added > $1.added }.map(\.id)
+        alone += newest.filter { !used.contains($0.id) }.map(\.id)
     }
 
     /// False when parts of the file could not be read: then no file on the disk may be removed as unknown.

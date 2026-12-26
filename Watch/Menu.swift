@@ -134,7 +134,7 @@ struct MenuView: View {
                 Spacer(minLength: 0)
                 if let count { Text("\(count)").font(.footnote.monospacedDigit()).foregroundStyle(Color.wordsSecond) }
             }
-            Text(title).font(.body.weight(.semibold)).foregroundStyle(Color.words).lineLimit(1).minimumScaleFactor(0.75)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.words).lineLimit(1).minimumScaleFactor(0.75)
         }
         .padding(.horizontal, 11).padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)

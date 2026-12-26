@@ -120,7 +120,7 @@ struct PlaylistsView: View {
     @State private var makes = false
 
     var body: some View {
-        let lists = library.shelf.playlists, smart = SmartList.all(of: library.shelf), videos = library.shelf.items.values.filter { $0.post.kind == .video && $0.file != nil }.map(\.id)
+        let lists = library.shelf.playlists, smart = SmartList.all(of: library.shelf), videos = library.shelf.newest.filter { $0.post.kind == .video && $0.file != nil }.map(\.id)
         PanePage {
             HStack(spacing: 2) {
                 Button { makes = true } label: { wide("New", "plus", .ink).pane(.left, Color.amber) }.accessibilityIdentifier("playlists.new")
@@ -380,7 +380,7 @@ struct PickVideos: View {
 
     var body: some View {
         let there = Set(playlist.flatMap { library.shelf.playlist($0)?.posts } ?? [])
-        let videos = library.shelf.items.values.filter { $0.post.kind == .video && !there.contains($0.id) }.sorted { $0.added > $1.added }
+        let videos = library.shelf.newest.filter { $0.post.kind == .video && !there.contains($0.id) }
         NavigationStack {
             PanePage {
                 if videos.isEmpty { Text(there.isEmpty ? "No saved videos yet. Open a post and tap the arrow." : "All your saved videos are in it.").font(.footnote).foregroundStyle(Color.wordsSecond).multilineTextAlignment(.center).padding(10) }

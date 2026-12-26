@@ -17,7 +17,7 @@ struct AccountsView: View {
                         Portrait(name: name)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                            if on, let count = session.account?.favorite_count { Text("\(count) favourites").font(.footnote).foregroundStyle(Color.wordsSecond) }
+                            if on, let count = session.account?.favorite_count { Text("\(short(count)) favourites").font(.footnote).foregroundStyle(Color.wordsSecond).lineLimit(1).minimumScaleFactor(0.8) }
                         }
                         Spacer(minLength: 0)
                         if on { Tick(number: 0) }
@@ -172,7 +172,7 @@ struct StorageView: View {
     @State private var picked: Set<Int> = []
 
     var body: some View {
-        let largest = library.shelf.items.values.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }.prefix(12).map { $0 }
+        let largest = Array(library.shelf.largest.prefix(12))
         PanePage {
             HStack(alignment: .firstTextBaseline) {
                 Text(megabytes(library.bytes + cached)).font(.title3.weight(.bold))
@@ -181,8 +181,8 @@ struct StorageView: View {
             }
             .padding(.horizontal, 6)
             SpaceBar(downloads: library.bytes, seen: cached).padding(.horizontal, 6).padding(.bottom, 8)
-            part(.amber, "Downloads", "\(library.shelf.items.count) posts", library.bytes, .top)
-            part(Color(hex: 0xB9622B), "Seen posts", "Goes by itself", cached, .bottom)
+            part(.amber, "Downloads", library.shelf.items.count == 1 ? "1 post" : "\(library.shelf.items.count) posts", library.bytes, .top)
+            part(Color(hex: 0xB9622B), "Seen posts", "Automatic", cached, .bottom)
             SectionName("Keep seen posts, at most")
             Choice(options: Store.sizes.map { (Int($0), $0 >= 1_000_000_000 ? "\($0 / 1_000_000_000) GB" : "\($0 / 1_000_000)") }, value: $limit)
             Text("What you have not looked at for the longest time goes first. Downloads are never touched.").font(.footnote).foregroundStyle(Color.wordsSecond).padding(.horizontal, 10).padding(.vertical, 6)
@@ -218,9 +218,9 @@ struct StorageView: View {
     private func part(_ color: Color, _ title: String, _ detail: String, _ bytes: Int64, _ outer: Outer) -> some View {
         HStack(spacing: 9) {
             RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 10, height: 10)
-            VStack(alignment: .leading, spacing: 0) { Text(title).font(.body.weight(.semibold)); Text(detail).font(.footnote).foregroundStyle(Color.wordsSecond) }
+            VStack(alignment: .leading, spacing: 0) { Text(title).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8); Text(detail).font(.footnote).foregroundStyle(Color.wordsSecond).lineLimit(1) }
             Spacer(minLength: 0)
-            Text(megabytes(bytes)).font(.footnote.weight(.semibold))
+            Text(megabytes(bytes)).font(.footnote.weight(.semibold)).fixedSize()
         }
         .foregroundStyle(Color.words).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 46).pane(outer)
         .accessibilityElement(children: .combine)

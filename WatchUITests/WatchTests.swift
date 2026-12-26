@@ -142,7 +142,7 @@ final class WatchTests: XCTestCase {
         wait("card.200")
         app.swipeRight()
         wait("menu")
-        for (name, number) in [("Search", 13), ("Favourites", 30), ("Playlists", 36), ("Popular", 14), ("Saved searches", 15), ("Followed tags", 16), ("Settings", 17)] {
+        for (name, number) in [("Search", 13), ("Playlists", 36), ("Popular", 14), ("Saved searches", 15), ("Followed tags", 16), ("Favourites", 30), ("Settings", 17)] {
             choose(name)
             sleep(2)
             shot("\(number) \(name.lowercased())")
@@ -333,6 +333,39 @@ final class WatchTests: XCTestCase {
             sleep(1)
             shot("\(number) post, further down")
         }
+    }
+
+    /// The crown has to scroll the post one comes to from the large view.
+    func testCrownAfterPanel() {
+        var told: [String] = []
+        for way in 0..<4 {
+            launch("-panelWay", "\(way)")
+            wait("card.200")
+            thing("card.200").tap()
+            wait("photo")
+            sleep(1)
+            thing("photo").press(forDuration: 0.9)
+            wait("panel")
+            sleep(1)
+            thing("panel.open").tap()
+            gone("viewer")
+            wait("post")
+            sleep(2)
+            let artist = thing("artist.north_hill")
+            func moves(_ work: () -> Void) -> Bool {
+                let before = artist.frame.minY
+                work()
+                sleep(1)
+                return !artist.exists || abs(artist.frame.minY - before) > 5
+            }
+            let crown = moves { XCUIDevice.shared.rotateDigitalCrown(delta: 0.5) }
+            let finger = moves { app.swipeUp() }
+            let after = moves { XCUIDevice.shared.rotateDigitalCrown(delta: -0.5) }
+            told.append("way \(way): crown \(crown), finger \(finger), crown after the finger \(after)")
+            app.terminate()
+        }
+        print("CROWN " + told.joined(separator: "; "))
+        XCTAssertFalse(told.contains { $0.contains("crown false") }, told.joined(separator: "; "))
     }
 
     /// From the middle of the screen, not only from its edge; a movement up and down stays scrolling.

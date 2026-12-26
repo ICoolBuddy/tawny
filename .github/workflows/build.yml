@@ -130,7 +130,8 @@ jobs:
           - { part: play, tests: "testVideo testPostAndDownload testStorageAndMenu" }
           - { part: menu, tests: "testOtherScreens testSaveAListAndListen" }
           - { part: comic, tests: "testComic testSwipeBack testAccounts" }
-          - { part: lists, tests: "testPlaylists testPanel testSaveASearch" }
+          - { part: lists, tests: "testPlaylists testSaveASearch" }
+          - { part: panel, tests: "testPanel testCrownAfterPanel" }
     steps:
       - uses: actions/download-artifact@v6
         with:

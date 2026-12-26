@@ -19,7 +19,7 @@ struct FeedView: View {
                     ForEach(model.posts) { post in
                         VStack(spacing: 8) {
                             if post.id == border { SeenLine() }
-                            Card(post: post, says: !hasOpened && post.id == model.posts.first?.id ? "Tap here to open" : nil, pictures: pictures) { opened = Opened(post: post, list: model) }
+                            Card(post: post, says: !hasOpened && post.id == model.posts.first?.id ? "Tap to open" : nil, pictures: pictures) { opened = Opened(post: post, list: model) }
                         }
                     }
                     FeedEnd(model: model) { if let first = model.posts.first { withAnimation { reader.scrollTo(first.id, anchor: .top) } } }

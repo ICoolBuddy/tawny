@@ -16,6 +16,15 @@ extension View {
     func viewer(_ opened: Binding<Opened?>, from pictures: Namespace.ID? = nil) -> some View { modifier(ViewerCover(opened: opened, pictures: pictures)) }
 }
 
+/// Trial: which way from the panel to a page leaves the crown alive.
+private var panelWay: Int {
+    #if DEBUG
+    UserDefaults.standard.integer(forKey: "panelWay")
+    #else
+    0
+    #endif
+}
+
 private struct ViewerCover: ViewModifier {
     @Binding var opened: Opened?
     let pictures: Namespace.ID?
@@ -25,8 +34,12 @@ private struct ViewerCover: ViewModifier {
     @State private var next: Route?
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(item: $opened, onDismiss: { if let next { self.next = nil; navigator.path.append(next) } }) { opened in
-            if let pictures, !isCalm {
+        content.fullScreenCover(item: $opened, onDismiss: {
+            guard let next else { return }
+            self.next = nil
+            if panelWay == 1 { Task { try? await Task.sleep(for: .seconds(0.6)); navigator.path.append(next) } } else { navigator.path.append(next) }
+        }) { opened in
+            if let pictures, !isCalm, panelWay != 2 {
                 Viewer(opened) { next = $0 }.navigationTransition(.zoom(sourceID: opened.post.id, in: pictures))
             } else { Viewer(opened) { next = $0 } }
         }
@@ -70,7 +83,7 @@ struct Viewer: View {
         .simultaneousGesture(swipe)
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in if !isZoomed, !player.listens { openPanel() } })
         .sheet(isPresented: $showsPanel, onDismiss: { if let chosen { go(chosen); self.chosen = nil; close() } }) {
-            ViewerPanel(post: player.post) { chosen = $0; showsPanel = false }
+            ViewerPanel(post: player.post) { if panelWay == 3 { go($0); close() } else { chosen = $0; showsPanel = false } }
         }
         .sheet(isPresented: $showsQueue) { UpNext(player: player) }
         .task {

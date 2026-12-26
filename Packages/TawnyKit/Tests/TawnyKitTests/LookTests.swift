@@ -44,6 +44,16 @@ final class LookTests: XCTestCase {
         XCTAssertEqual(lists.map(\.posts), [[2], [2, 1], [6, 5, 4, 3, 2, 1], [5, 4, 3, 2, 1]])
     }
 
+    func testSavedTogetherHasAnOrder() {
+        var shelf = Shelf()
+        let now = Date(timeIntervalSinceReferenceDate: 0)
+        shelf.save((1...40).map { post($0, "a", seconds: 5, favourite: false) }, at: now)
+        shelf.save([post(0, "a", seconds: 5, favourite: false)], at: now.addingTimeInterval(1))
+        XCTAssertEqual(shelf.newest.map(\.id), [0] + (1...40).reversed())
+        for id in 1...40 { shelf.change(id) { $0.bytes = id > 38 ? 9 : 5 } }
+        XCTAssertEqual(shelf.largest.map(\.id), (1...40).reversed())
+    }
+
     func testNames() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

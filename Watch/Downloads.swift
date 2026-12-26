@@ -70,11 +70,13 @@ struct LibraryView: View {
             .overlay { SavedPicture(post: entry.post) }
             .overlay(alignment: .top) { if part < 1 { GeometryReader { space in Color.black.opacity(0.62).frame(height: space.size.height * (1 - part)) } } }
             .overlay(alignment: .bottomTrailing) {
-                Group {
-                    if entry.problem != nil { Image(systemName: "exclamationmark.arrow.circlepath").foregroundStyle(Color.warn) } else if part < 1 { Text("\(Int(part * 100)) %") } else if let seconds = entry.post.duration { Text(clock(seconds)) }
+                if entry.problem != nil || part < 1 || entry.post.duration != nil {
+                    Group {
+                        if entry.problem != nil { Image(systemName: "exclamationmark.arrow.circlepath").foregroundStyle(Color.warn) } else if part < 1 { Text("\(Int(part * 100)) %") } else if let seconds = entry.post.duration { Text(clock(seconds)) }
+                    }
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(Color.words)
+                    .padding(.horizontal, 5).padding(.vertical, 2).background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 6)).padding(4)
                 }
-                .font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(Color.words)
-                .padding(.horizontal, 5).padding(.vertical, 2).background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 6)).padding(4)
             }
             .clipShape(RoundedRectangle(cornerRadius: 9))
             .animation(.linear(duration: 0.3), value: part)

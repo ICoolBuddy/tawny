@@ -46,7 +46,7 @@ public struct SmartList: Equatable, Identifiable, Sendable {
     }
 
     public static func all(of shelf: Shelf) -> [SmartList] {
-        let videos = shelf.items.values.filter { $0.post.kind == .video && $0.file != nil }.sorted { ($0.added, $0.id) > ($1.added, $1.id) }
+        let videos = shelf.newest.filter { $0.post.kind == .video && $0.file != nil }
         guard videos.count > 1 else { return [] }
         var lists = [SmartList(kind: .favourites, posts: videos.filter { $0.post.isFavourite && $0.post.hasSound }.map(\.id)),
                      SmartList(kind: .loops, posts: videos.filter { ($0.post.duration ?? .infinity) < 30 }.map(\.id)),
