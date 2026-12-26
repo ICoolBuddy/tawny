@@ -237,7 +237,7 @@ final class Library: ObservableObject {
             busy = entry.id
             // Something came since the last break: this is a slow connection, not a dead one.
             func gained() -> Bool {
-                let bytes = Self.source(of: entry, entry.stage).map { Self.size(Courier.folder.appending(path: "part-\($0.name)")) } ?? 0
+                let bytes = Self.source(of: entry.post, entry.stage).map { Self.size(Courier.folder.appending(path: "part-\($0.name)")) } ?? 0
                 defer { before = (entry.id, bytes) }
                 return before.id == entry.id && bytes > before.bytes
             }
