@@ -1,0 +1,8 @@
+17:37:21 test testPostAndDownload testStorageAndMenu testPlaylists (load 301)
+** TEST BUILD SUCCEEDED **
+build: 19 s, exit 0
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[TawnyWatchUITests.WatchTests testPlaylists]' passed (173.070 seconds).
+Test Case '-[TawnyWatchUITests.WatchTests testPostAndDownload]' passed (86.976 seconds).
+Test Case '-[TawnyWatchUITests.WatchTests testStorageAndMenu]' passed (30.326 seconds).
+test: 334 s, exit 0
