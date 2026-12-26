@@ -65,6 +65,8 @@ struct Viewer: View {
             }
             .scrollTargetBehavior(.paging).scrollPosition(id: $at).scrollIndicators(.hidden).scrollDisabled(isZoomed)
             .ignoresSafeArea()
+            // On the list only: around everything it would replace the names of the buttons.
+            .accessibilityIdentifier("viewer")
         }
         .overlay(alignment: .top) { if !isBare { top } }
         .overlay(alignment: .bottom) { if !isBare { PostBar(post: post).padding(.horizontal, 8) } }
@@ -77,7 +79,6 @@ struct Viewer: View {
             let next = list.posts.dropFirst(place + 1).prefix(2).compactMap { $0.still(webp: Pictures.readsWebp) }
             Task { await Loader.shared.plan(next.map { Want($0, .aheadLarge) }) }
         }
-        .accessibilityIdentifier("viewer")
     }
 
     private var top: some View {

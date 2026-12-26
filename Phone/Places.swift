@@ -28,7 +28,7 @@ struct LibraryView: View {
                             .accessibilityIdentifier("saved.\(entry.id)")
                         }
                     }
-                    Text("\(library.shelf.items.count) posts, \(megabytes(library.bytes))").font(.footnote).foregroundStyle(Color.wordsSecond).padding(.top, 14)
+                    Text("\(library.shelf.items.count == 1 ? "1 post" : "\(library.shelf.items.count) posts"), \(megabytes(library.bytes))").font(.footnote).foregroundStyle(Color.wordsSecond).padding(.top, 14)
                 }
             }
             .padding(.horizontal, 8).padding(.bottom, 30)

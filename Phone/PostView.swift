@@ -47,7 +47,8 @@ struct PostView: View {
         .foregroundStyle(Color.words)
         .background { LinearGradient(colors: [tint.left, .black], startPoint: .top, endPoint: .center).ignoresSafeArea() }
         .buttonStyle(.safe)
-        .safeAreaInset(edge: .bottom) { PostBar(post: post).padding(.horizontal, 8).padding(.bottom, 4) }
+        .safeAreaBar(edge: .bottom) { PostBar(post: post).padding(.horizontal, 8).padding(.bottom, 4) }
+        .scrollEdgeEffectStyle(.hard, for: .vertical)
         .toolbar(.hidden, for: .tabBar)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Menu { PostMenu(post: post) } label: { Image(systemName: "ellipsis") } } }
         .screenTitle("")

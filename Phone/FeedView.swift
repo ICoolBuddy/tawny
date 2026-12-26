@@ -5,6 +5,8 @@ import TawnyKit
 struct FeedView: View {
     @ObservedObject var model: FeedModel
     var again = 0
+    /// What lies over the list. Lists beside each other do not learn it from the system.
+    var covered: EdgeInsets?
     @State private var opened: Opened?
     @State private var lookahead = Lookahead()
     @Namespace private var pictures
@@ -26,6 +28,7 @@ struct FeedView: View {
                 .scrollTargetLayout()
                 .padding(.horizontal, 4)
             }
+            .modifier(Covered(by: covered))
             .background(Color.black)
             .refreshable { await model.refresh() }
             .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.05) { lookahead.see($0, in: model) }
@@ -58,6 +61,15 @@ struct FeedView: View {
     private var firstSeen: Int? {
         guard let seen = model.seen, let at = model.posts.firstIndex(where: { $0.id <= seen }), at > 0 else { return nil }
         return model.posts[at].id
+    }
+}
+
+private struct Covered: ViewModifier {
+    let by: EdgeInsets?
+    init(by: EdgeInsets?) { self.by = by }
+
+    func body(content: Content) -> some View {
+        if let by { content.contentMargins(.top, by.top, for: .scrollContent).contentMargins(.bottom, by.bottom, for: .scrollContent).ignoresSafeArea() } else { content }
     }
 }
 

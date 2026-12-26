@@ -15,13 +15,16 @@ struct HomeView: View {
     private var entry: Timelines.Entry { lists.timelines.entries.first { $0.id == page } ?? lists.timelines.entries[0] }
 
     var body: some View {
-        TabView(selection: $page) {
-            ForEach(lists.timelines.entries) { entry in FeedView(model: .of(entry.feed), again: entry.id == page ? again : 0).tag(entry.id) }
+        GeometryReader { screen in
+            let edges = screen.safeAreaInsets, covered = EdgeInsets(top: edges.top + HomeBar.height, leading: 0, bottom: edges.bottom, trailing: 0)
+            TabView(selection: $page) {
+                ForEach(lists.timelines.entries) { entry in FeedView(model: .of(entry.feed), again: entry.id == page ? again : 0, covered: covered).tag(entry.id) }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea()
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        .ignoresSafeArea(edges: .bottom)
         .background(Color.black)
-        .safeAreaInset(edge: .top, spacing: 0) { HomeBar(page: $page, entry: entry) }
+        .overlay(alignment: .top) { HomeBar(page: $page, entry: entry) }
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: page) { _, now in UserDefaults.standard.set(now, forKey: "lastPage") }
         .onChange(of: lists.timelines) { _, new in if !new.entries.contains(where: { $0.id == page }) { page = new.entries[0].id } }
@@ -30,6 +33,7 @@ struct HomeView: View {
 }
 
 private struct HomeBar: View {
+    static let height: CGFloat = 54
     @Binding var page: String
     let entry: Timelines.Entry
     @ObservedObject private var lists = Lists.shared
@@ -52,7 +56,7 @@ private struct HomeBar: View {
             ListMenu(model: .of(entry.feed), title: entry.title)
         }
         .padding(.trailing, 12)
-        .frame(height: 54)
+        .frame(height: Self.height)
         .background { LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
     }
 }

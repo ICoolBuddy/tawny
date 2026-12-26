@@ -35,6 +35,7 @@ final class PhoneTests: XCTestCase {
         wait("card.200")
         sleep(2)
         shot("101 home")
+        XCTAssertGreaterThanOrEqual(thing("card.200").frame.minY, thing("more").frame.maxY, "the first post lies under the bar")
         XCTAssertEqual(thing("heart.200").label, "Remove favourite")
         thing("heart.200").tap()
         XCTAssertEqual(thing("heart.200").label, "Favourite")
