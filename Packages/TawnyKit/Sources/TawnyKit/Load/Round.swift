@@ -32,11 +32,11 @@ public struct Round: Sendable {
     public private(set) var hasBreak = false
     public var bytes: Int64 { pieces.reduce(0) { $0 + Int64($1.count) } }
 
-    public static func ask(_ ranges: [Range<Int64>], _ load: @escaping @Sendable (Range<Int64>) async throws -> Answer) async -> Round {
+    public static func ask(_ ranges: [Range<Int64>], _ load: @escaping @Sendable (Range<Int64>, Int) async throws -> Answer) async -> Round {
         var answers: [Int: Result<Answer, Error>] = [:]
         await withTaskGroup(of: (Int, Result<Answer, Error>).self) { group in
             for (number, range) in ranges.enumerated() {
-                group.addTask { do { return (number, .success(try await load(range))) } catch { return (number, .failure(error)) } }
+                group.addTask { do { return (number, .success(try await load(range, number))) } catch { return (number, .failure(error)) } }
             }
             for await (number, answer) in group { answers[number] = answer }
         }
@@ -49,29 +49,31 @@ public struct Round: Sendable {
     init(_ ranges: [Range<Int64>], _ answers: [Result<Answer, Error>]) {
         for case .success(let answer) in answers where ranges.count > 1 && Self.isBusy(answer.status) { isCrowded = true }
         for case .failure in answers { hasBreak = true }
-        var place = ranges.first?.lowerBound ?? 0
+        // Asked for the same address at once, the Watch was handed the answer to another of the requests (2026-12-26): what counts is what an answer says it is.
+        var parts: [(held: Range<Int64>, data: Data, total: Int64)] = []
         for (range, answer) in zip(ranges, answers) {
-            // An earlier one was shorter than asked for.
-            guard range.lowerBound == place else { return }
-            var stop: End?
-            switch answer {
-            case .failure(let error): stop = .broken(error)
-            case .success(let answer):
-                switch answer.status {
-                case 206:
-                    if let its = answer.range, let held = its.held(asked: range, got: Int64(answer.data.count)), held.lowerBound == place {
-                        pieces.append(answer.data)
-                        place = held.upperBound
-                        total = its.total
-                    } else { stop = .refused("206, \(answer.range.map { "\($0.start)+\($0.count)/\($0.total)" } ?? "no range"), \(answer.data.count) bytes for \(range.lowerBound)+\(range.count)") }
-                case 200: stop = .whole(answer.data)
-                case 416: stop = .tooFar
-                case 403, 404, 410: stop = .gone
-                case let status: stop = Self.isBusy(status) ? .busy(status) : .refused("\(status)")
-                }
+            guard case .success(let answer) = answer, answer.status == 206, let its = answer.range else { continue }
+            let got = Int64(answer.data.count)
+            if let held = ([range] + ranges).lazy.compactMap({ its.held(asked: $0, got: got) }).first { parts.append((held, answer.data, its.total)) }
+        }
+        var place = ranges.first?.lowerBound ?? 0
+        for part in parts.sorted(by: { $0.held.lowerBound < $1.held.lowerBound }) where part.held.lowerBound == place {
+            pieces.append(part.data)
+            place = part.held.upperBound
+            total = part.total
+        }
+        // What came before a gap counts; the next round shows whether it stays that way.
+        guard pieces.isEmpty, let range = ranges.first, let answer = answers.first else { return }
+        switch answer {
+        case .failure(let error): end = .broken(error)
+        case .success(let answer):
+            switch answer.status {
+            case 206: end = .refused("206, \(answer.range.map { "\($0.start)+\($0.count)/\($0.total)" } ?? "no range"), \(answer.data.count) bytes for \(range.lowerBound)+\(range.count)")
+            case 200: end = .whole(answer.data)
+            case 416: end = .tooFar
+            case 403, 404, 410: end = .gone
+            case let status: end = Self.isBusy(status) ? .busy(status) : .refused("\(status)")
             }
-            // What came before the break counts; the next round shows whether it stays that way.
-            if let stop { if pieces.isEmpty { end = stop }; return }
         }
     }
 }

@@ -100,6 +100,6 @@ struct LibraryView: View {
 
     private func status(_ entry: Library.Entry) -> String {
         if let problem = entry.problem { return problem }
-        return entry.file == nil ? "Loading" : [entry.post.duration.map(span), megabytes(entry.bytes)].compactMap { $0 }.joined(separator: ", ")
+        return entry.file == nil ? library.progress[entry.id].map { "Loading, \(Int($0 * 100)) %" } ?? "Loading" : [entry.post.duration.map(span), megabytes(entry.bytes)].compactMap { $0 }.joined(separator: ", ")
     }
 }
