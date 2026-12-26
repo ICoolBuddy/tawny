@@ -10,6 +10,8 @@ final class Library: ObservableObject {
 
     struct Entry: Codable, Identifiable {
         enum Stage: String, Codable { case media, sound, done }
+        /// The comic it is a page of. `alone`: it was saved by itself before, and stays when the comic goes.
+        struct Page: Codable { var comic: Int, title: String, number: Int, of: Int, alone: Bool }
         var post: Post
         var added = Date()
         var stage = Stage.media
@@ -18,14 +20,24 @@ final class Library: ObservableObject {
         var hasOriginalSound = false
         /// Why it stopped for good. A missing connection is no reason: it goes on by itself.
         var problem: String?
+        var page: Page?
         var id: Int { post.id }
+        var isAlone: Bool { page?.alone ?? true }
+    }
+
+    /// The saved pages of a comic, in its order.
+    struct Comic: Identifiable {
+        let id: Int, title: String, of: Int
+        let entries: [Entry]
+        var posts: [Post] { entries.map(\.post) }
+        var bytes: Int64 { entries.reduce(0) { $0 + $1.bytes } }
     }
 
     /// The newest first.
     @Published private(set) var entries: [Entry] = []
     @Published private(set) var progress: [Int: Double] = [:]
     @Published private(set) var isWaitingForNetwork = false
-    /// The viewer moves through the library like through any list.
+    /// The viewer moves through the library like through any list. Pages of comics are read in the comic.
     let list = FeedModel(feed: nil)
 
     nonisolated static let folder: URL = {
@@ -58,7 +70,20 @@ final class Library: ObservableObject {
                 try? FileManager.default.moveItem(at: index, to: Self.folder.appending(path: "index-unreadable-\(Int(Date().timeIntervalSince1970)).json"))
             }
         }
-        list.show(entries.map(\.post))
+        list.show(alone.map(\.post))
+    }
+
+    var alone: [Entry] { entries.filter(\.isAlone) }
+
+    func comic(_ id: Int) -> Comic? {
+        let pages = entries.filter { $0.page?.comic == id }.sorted { ($0.page?.number ?? 0) < ($1.page?.number ?? 0) }
+        return pages.first?.page.map { Comic(id: id, title: $0.title, of: $0.of, entries: pages) }
+    }
+
+    /// The one saved last comes first.
+    var comics: [Comic] {
+        var seen: Set<Int> = []
+        return entries.compactMap { $0.page?.comic }.filter { seen.insert($0).inserted }.compactMap { comic($0) }
     }
 
     var bytes: Int64 { entries.reduce(0) { $0 + $1.bytes } }
@@ -84,12 +109,41 @@ final class Library: ObservableObject {
         goOn()
     }
 
-    func remove(_ post: Post) {
-        entries.removeAll { $0.id == post.id }
-        progress[post.id] = nil
+    /// Many at once, loaded in this order. `comic`: the posts of the whole comic in its order; those that are here already become its pages, too.
+    func add(_ posts: [Post], comic: (id: Int, title: String, posts: [Int])? = nil) {
+        let have = Set(entries.map(\.id)), now = Date()
+        entries.insert(contentsOf: posts.filter { $0.canBeSaved && !have.contains($0.id) }.enumerated().map { Entry(post: $1, added: now.addingTimeInterval(Double($0) / 1000)) }, at: 0)
+        if let comic {
+            let numbers = Dictionary(comic.posts.enumerated().map { ($1, $0 + 1) }, uniquingKeysWith: { first, _ in first })
+            for at in entries.indices {
+                guard let number = numbers[entries[at].id] else { continue }
+                entries[at].page = .init(comic: comic.id, title: comic.title, number: number, of: comic.posts.count, alone: have.contains(entries[at].id) && entries[at].isAlone)
+            }
+        }
         save()
-        Courier.shared.cancel("\(post.id)")
+        goOn()
+    }
+
+    func remove(_ post: Post) { remove([post.id]) }
+
+    func remove(_ comic: Comic) {
+        for at in entries.indices where entries[at].page?.comic == comic.id && entries[at].isAlone { entries[at].page = nil }
+        remove(Set(entries.filter { $0.page?.comic == comic.id }.map(\.id)))
+    }
+
+    private func remove(_ ids: Set<Int>) {
+        entries.removeAll { ids.contains($0.id) }
+        for id in ids {
+            progress[id] = nil
+            Courier.shared.cancel("\(id)")
+        }
+        save()
         sweep()
+    }
+
+    func tryAgain(_ comic: Comic) {
+        for entry in comic.entries where entry.problem != nil { change(entry.id) { $0.problem = nil } }
+        goOn()
     }
 
     func tryAgain(_ post: Post) {
@@ -108,7 +162,7 @@ final class Library: ObservableObject {
 
     /// What is wanted first: something to watch for every post, the better sound after that.
     private var pending: Entry? {
-        let open = entries.reversed().filter { $0.problem == nil }
+        let open = entries.filter { $0.problem == nil && $0.stage != .done }.sorted { $0.added < $1.added }
         return open.first { $0.stage == .media } ?? open.first { $0.stage == .sound }
     }
 
@@ -119,7 +173,7 @@ final class Library: ObservableObject {
     }
 
     private func save() {
-        list.show(entries.map(\.post))
+        list.show(alone.map(\.post))
         do { try JSONEncoder().encode(entries).write(to: index, options: .atomic) } catch { Session.shared.notice = "The Watch could not save the list." }
     }
 
@@ -192,7 +246,7 @@ final class Library: ObservableObject {
         let target = Self.folder.appending(path: name)
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.moveItem(at: part, to: target)
-        let better = post.ext == "webm" && post.hasSound && post.original.url != nil && Prefs.isOn(Prefs.originalSound)
+        let better = post.needsOriginal(forSound: Prefs.isOn(Prefs.originalSound))
         change(post.id) {
             $0.file = name
             $0.bytes = Self.size(target)
@@ -200,8 +254,11 @@ final class Library: ObservableObject {
             $0.hasOriginalSound = post.ext == "mp4"
         }
         Log.add("saved \(Self.size(target) / 1_000_000) MB")
-        if !better { WKInterfaceDevice.current().play(.success) }
+        if !better { tellIfDone() }
     }
+
+    /// One tap on the wrist for the last file, not one for each of fifty.
+    private func tellIfDone() { if pending == nil { WKInterfaceDevice.current().play(.success) } }
 
     /// Puts the original's sound under the picture that is here already. When that is not possible, the site's sound stays.
     private func improve(_ original: URL, _ entry: Entry) async {
@@ -229,7 +286,7 @@ final class Library: ObservableObject {
         }
         busy = nil
         sweep()
-        WKInterfaceDevice.current().play(.success)
+        tellIfDone()
     }
 
     // MARK: Loading a file
@@ -244,6 +301,9 @@ final class Library: ObservableObject {
             try FileManager.default.copyItem(at: url, to: part)
             return part
         }
+        #if DEBUG
+        if Demo.isOn { try Demo.picture(url).write(to: part); return part }
+        #endif
         if !FileManager.default.fileExists(atPath: part.path) { FileManager.default.createFile(atPath: part.path, contents: nil) }
         var total = expected, isSure = false
         while true {
@@ -305,7 +365,8 @@ final class Library: ObservableObject {
 
     /// The app is about to be suspended: the system may load the rest.
     func handOver() {
-        Courier.shared.handOver(entries.reversed().filter { $0.stage != .done && $0.problem == nil }.compactMap { entry in
+        // After a while the app is opened again; hundreds of tasks at once help nobody.
+        Courier.shared.handOver(entries.filter { $0.stage != .done && $0.problem == nil }.sorted { $0.added < $1.added }.prefix(20).compactMap { entry in
             guard let source = Self.source(of: entry), !source.url.isFileURL, source.size > 0 else { return nil }
             return Courier.Job(file: source.name, url: source.url, done: Self.size(Courier.folder.appending(path: "part-\(source.name)")), total: source.size)
         })

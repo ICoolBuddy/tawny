@@ -32,6 +32,9 @@ enum Demo {
                 "tags": ["artist": [artists[id % artists.count]], "species": ["red_fox"], "general": ["hills", "evening_sky", "outside"], "meta": isVideo ? ["sound", "animated"] : ["digital_media"]]]
     }
 
+    /// Thirty pages, pictures only.
+    private static let comic = Array((100..<200).filter { [0, 2, 3, 5].contains((200 - $0) % 6) }.prefix(30))
+
     private static func clip(_ name: String, _ ext: String) -> String { Bundle.main.url(forResource: name, withExtension: ext)?.absoluteString ?? "file:///missing" }
 
     static let transport: Site.Transport = { request in
@@ -41,6 +44,10 @@ enum Demo {
         let answer: Any
         switch parts?.path ?? "" {
         case _ where request.httpMethod != "GET": answer = [String: Any]()
+        case "/posts.json" where value("tags")?.hasPrefix("pool:") == true: answer = value("page").map { $0 == "1" } ?? true ? comic.map(post) : []
+        case "/pools.json", "/pools/7.json":
+            let pool: [String: Any] = ["id": 7, "name": "A_Walk_in_the_Hills", "post_ids": comic, "post_count": comic.count]
+            answer = parts?.path == "/pools.json" ? [pool] : pool
         case "/posts.json", "/popular.json", "/favorites.json":
             let page = value("page") ?? "1", number = Int(page) ?? 1, count = 24
             let first = page.hasPrefix("b") ? (Int(page.dropFirst()) ?? 0) - 1 : 200 - (number - 1) * count - (value("tags") == "order:hot" ? 2 : 0)

@@ -6,6 +6,7 @@ import WatchKit
 struct Opened: Identifiable {
     let post: Post
     let list: FeedModel
+    var listens = false
     var id: Int { post.id }
 }
 
@@ -21,7 +22,7 @@ struct Viewer: View {
     @State private var isClosing = false
     @GestureState private var drag = CGSize.zero
 
-    init(_ opened: Opened) { _player = StateObject(wrappedValue: Player(opened.post, in: opened.list)) }
+    init(_ opened: Opened) { _player = StateObject(wrappedValue: Player(opened.post, in: opened.list, listens: opened.listens)) }
 
     var body: some View {
         ZStack {
@@ -47,7 +48,7 @@ struct Viewer: View {
 
     @ViewBuilder private var page: some View {
         switch player.post.kind {
-        case .video: if !isClosing { VideoPage(player: player) }
+        case .video: if !isClosing { if player.listens { ListenPage(player: player) } else { VideoPage(player: player) } }
         case .gif:
             if let url = Library.shared.file(for: player.post) ?? player.post.original.url { MovingPicture(url: url).ignoresSafeArea() }
             next
@@ -166,7 +167,6 @@ private struct PhotoPage: View {
 /// The system's player with its own controls; the crown is the volume.
 private struct VideoPage: View {
     @ObservedObject var player: Player
-    @State private var volume: Float?
 
     var body: some View {
         ZStack {
@@ -186,6 +186,29 @@ private struct VideoPage: View {
                     .padding(.bottom, 10)
                     .accessibilityLabel("Loading")
             }
+            VolumeLayer(player: player)
+            HandTap { player.toggle() }
+            #if DEBUG
+            // For the UI test: the picture is really moving.
+            if !player.loading { Text("on").font(.system(size: 6)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("video.on") }
+            #endif
+        }
+    }
+}
+
+private func bar(_ value: Double, width: Double = 90) -> some View {
+    Capsule().fill(.white.opacity(0.25))
+        .frame(width: width, height: 3)
+        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: width * min(1, max(0, value)), height: 3) }
+}
+
+/// The crown is the volume; how loud it is shows for a moment.
+private struct VolumeLayer: View {
+    @ObservedObject var player: Player
+    @State private var volume: Float?
+
+    var body: some View {
+        ZStack {
             if let volume {
                 HStack(spacing: 6) {
                     Image(systemName: volume < 0.01 ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.caption2).frame(width: 18)
@@ -203,11 +226,6 @@ private struct VideoPage: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-            HandTap { player.toggle() }
-            #if DEBUG
-            // For the UI test: the picture is really moving.
-            if !player.loading { Text("on").font(.system(size: 6)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("video.on") }
-            #endif
         }
         .task(id: player.volume) {
             guard shownOnce else { shownOnce = true; return }
@@ -219,11 +237,49 @@ private struct VideoPage: View {
 
     /// Not for the value it opens with.
     @State private var shownOnce = false
+}
 
-    private func bar(_ value: Double) -> some View {
-        Capsule().fill(.white.opacity(0.25))
-            .frame(width: 90, height: 3)
-            .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: 90 * min(1, max(0, value)), height: 3) }
+/// A video without its picture: whose it is, how far, and the same controls the headphones have.
+private struct ListenPage: View {
+    @ObservedObject var player: Player
+
+    var body: some View {
+        ZStack {
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                VStack(spacing: 8) {
+                    Image(systemName: "headphones").font(.title2).foregroundStyle(.tint)
+                    Text(player.post.artists.first.map(readable) ?? "Unknown artist").lineLimit(1)
+                    if let text = player.failed {
+                        Button { player.retry() } label: { Label(text, systemImage: "arrow.clockwise") }.fixedSize()
+                    } else {
+                        bar(player.length > 0 ? player.position / player.length : 0, width: 130)
+                        Text(player.loading ? "Loading" : "\(clock(player.position)) of \(clock(player.length))").font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 6) {
+                        control("backward.fill", "Previous video") { player.step(-1) }
+                        control(player.runs ? "pause.fill" : "play.fill", player.runs ? "Pause" : "Play") { player.toggle() }
+                        control("forward.fill", "Next video") { player.step(1) }
+                    }
+                }
+                .padding(.horizontal, 6)
+            }
+            VolumeLayer(player: player)
+            HandTap { player.toggle() }
+            #if DEBUG
+            // For the UI test: the sound is really running.
+            if !player.loading { Text("on").font(.system(size: 6)).opacity(0.02).allowsHitTesting(false).accessibilityIdentifier("listen.on") }
+            #endif
+        }
+    }
+
+    private func control(_ image: String, _ name: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Image(systemName: image).font(.title3).frame(maxWidth: .infinity, minHeight: 50)
+                .background(Color(white: 0.16), in: RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityIdentifier("listen.\(name)")
     }
 }
 

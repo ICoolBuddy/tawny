@@ -60,7 +60,7 @@ final class SiteTests: XCTestCase {
         XCTAssertEqual(next, .before(99))
         let request = try XCTUnwrap(recorder.requests.first)
         XCTAssertEqual(request.url?.absoluteString, "https://e621.net/posts.json?mode=extended&limit=40&tags=search:subscriptions")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Tawny/0.2 (personal viewer)")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Tawny/0.3 (personal viewer)")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Basic bWU6aw==")
     }
 
@@ -131,6 +131,44 @@ final class SiteTests: XCTestCase {
         XCTAssertEqual(short, [])
         XCTAssertEqual(found.map(\.name), ["red_fox"])
         XCTAssertEqual(recorder.requests.map { $0.url!.absoluteString }, ["https://e621.net/tags/autocomplete.json?search%5Bname_matches%5D=red_f"])
+    }
+
+    func testPools() async throws {
+        let answer = #"[{"id":7,"name":"A_Long_Walk","post_ids":[3,1,2],"post_count":3,"is_active":true,"category":"series"}]"#
+        let (site, recorder) = site((answer, 200), (answer, 200))
+        let pools = try await site.pools(named: " long  walk ")
+        XCTAssertEqual(pools.map(\.title), ["A Long Walk"])
+        XCTAssertEqual(pools[0].post_ids, [3, 1, 2])
+        _ = try await site.pools()
+        XCTAssertEqual(recorder.requests.map { $0.url!.absoluteString },
+                       ["https://e621.net/pools.json?limit=40&search%5Bcategory%5D=series&search%5Bname_matches%5D=%2Along_walk%2A", "https://e621.net/pools.json?limit=40&search%5Bcategory%5D=series"])
+    }
+
+    func testBatch() async throws {
+        let (site, _) = site(("[\(onePost)]", 200))
+        let video = try await site.posts(.hot).posts[0]
+        XCTAssertEqual(video.kind, .video)
+        let small = Int64(try XCTUnwrap(video.mp4s.first { $0.url != nil }).size), whole = Int64(video.size)
+        var loud = video, picture = video, gone = video, bare = video
+        loud.id = 1; loud.ext = "webm"; loud.tags["meta"] = ["sound"]
+        picture.id = 2; picture.ext = "png"; picture.size = 5_000
+        gone.id = 3; gone.original.url = nil
+        bare.id = 4; bare.ext = "webm"; bare.mp4s = []
+        let all = Batch([loud, picture, gone, bare], saved: [], originalSound: true)
+        XCTAssertEqual(all.posts.map(\.id), [1, 2])
+        XCTAssertEqual(all.keep, small + 5_000)
+        XCTAssertEqual(all.load, small + whole + 5_000)
+        XCTAssertEqual(Batch([loud, picture], saved: [], originalSound: false).load, small + 5_000)
+        // The first two of the list, and one of them is here already: not the third instead.
+        XCTAssertEqual(Batch([loud, picture, video], first: 2, saved: [1], originalSound: true).posts.map(\.id), [2])
+        XCTAssertTrue(all.fits(free: 500_000_000 + all.keep + small + max(whole, 5_000)))
+        XCTAssertFalse(all.fits(free: 500_000_000 + all.keep))
+    }
+
+    func testBookmarks() {
+        func mark(_ id: Int, _ page: Int) -> Bookmark { Bookmark(id: id, title: "", post: 0, page: page, pages: 9) }
+        let marks = [mark(1, 1), mark(2, 1)].with(mark(2, 5)).with(mark(3, 1), most: 2)
+        XCTAssertEqual(marks, [mark(3, 1), mark(2, 5)])
     }
 
     func testPieces() {

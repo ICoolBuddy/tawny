@@ -13,6 +13,8 @@ final class FeedModel: ObservableObject {
     @Published private(set) var hasMore: Bool
     /// Left out by the account's blacklist.
     @Published private(set) var hidden = 0
+    /// The post that was last on the whole screen.
+    var lastOpened: Int?
     private var next: Feed.Page?
     private var known: Set<Int> = []
     private var loadedAt = Date.distantPast
@@ -39,6 +41,11 @@ final class FeedModel: ObservableObject {
     init(feed: Feed?) {
         self.feed = feed
         hasMore = feed != nil
+        if case .pool(let id)? = feed, let saved = Library.shared.comic(id) {
+            // All pages are here: nothing has to be asked. "Refresh" at the end finds new ones.
+            posts = saved.posts
+            if posts.count >= saved.of { hasMore = false; loadedAt = Date() }
+        }
         if let file = cache, let data = try? Data(contentsOf: file), let old = try? JSONDecoder().decode([Post].self, from: data) { posts = visible(old) }
     }
 
@@ -64,6 +71,20 @@ final class FeedModel: ObservableObject {
     func more() async {
         guard hasMore, feed != nil, loadedAt != .distantPast else { return }
         await load(fresh: false)
+    }
+
+    /// Loads on until there is enough or nothing more comes. False when the site did not answer.
+    func load(until enough: () -> Bool) async -> Bool {
+        await open()
+        while !enough(), hasMore, !Task.isCancelled {
+            if case .failed = state { return false }
+            let before = next
+            await more()
+            // Nothing moved: without this it would ask for ever.
+            if hasMore, next == before { return false }
+        }
+        if case .failed = state { return false }
+        return !Task.isCancelled
     }
 
     private func load(fresh: Bool) async {

@@ -7,7 +7,8 @@ struct MenuView: View {
     var body: some View {
         List {
             item("Search", "magnifyingglass", .search)
-            item("Downloads", "arrow.down.circle", .library, library.entries.isEmpty ? nil : "\(library.entries.count)")
+            item("Downloads", "arrow.down.circle", .library, library.entries.isEmpty ? nil : "\(library.alone.count + library.comics.count)")
+            item("Comics", "book", .comics)
             item("Newest", "clock", .feed(.newest, "Newest"))
             item("Popular", "flame", .popular)
             item("Saved searches", "bookmark", .saved)
@@ -132,7 +133,18 @@ struct LibraryView: View {
         List {
             if library.entries.isEmpty { Text("Tap the arrow on a post to save it on the Watch.").font(.footnote).foregroundStyle(.secondary) }
             if library.isWaitingForNetwork { Label("Waiting for a connection", systemImage: "wifi.slash").font(.footnote) }
-            ForEach(library.entries) { entry in
+            if let first = library.list.posts.first(where: \.hasSound) {
+                Button("Listen", systemImage: "headphones") { opened = Opened(post: first, list: library.list, listens: true) }.accessibilityIdentifier("library.listen")
+            }
+            ForEach(library.comics) { comic in
+                NavigationLink(value: Route.comic(comic.id)) { row(comic) }
+                    .swipeActions {
+                        Button("Remove", systemImage: "trash", role: .destructive) { library.remove(comic) }
+                        if comic.entries.contains(where: { $0.problem != nil }) { Button("Try Again", systemImage: "arrow.clockwise") { library.tryAgain(comic) } }
+                    }
+                    .accessibilityIdentifier("comic.\(comic.id)")
+            }
+            ForEach(library.alone) { entry in
                 Button { opened = Opened(post: entry.post, list: library.list) } label: { row(entry) }
                     .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { library.remove(entry.post) } }
                     .accessibilityIdentifier("saved.\(entry.id)")
@@ -145,11 +157,28 @@ struct LibraryView: View {
         .viewer($opened)
     }
 
+    private func picture(_ post: Post) -> some View {
+        Color(white: 0.2).frame(width: 46, height: 46)
+            .overlay { RemotePicture(url: library.poster(for: post) ?? post.preview?.url, pixels: 120) }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func row(_ comic: Library.Comic) -> some View {
+        let ready = comic.entries.filter { $0.stage != .media }.count, failed = comic.entries.contains { $0.problem != nil }
+        return HStack(spacing: 8) {
+            if let first = comic.posts.first { picture(first) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(comic.title).lineLimit(2)
+                Text(ready < comic.entries.count ? "\(ready) of \(comic.entries.count) pages" : "\(ready) pages · \(megabytes(comic.bytes))")
+                    .font(.caption2).foregroundStyle(failed ? .orange : Color.secondary)
+                if ready < comic.entries.count, !failed { ProgressView(value: Double(ready), total: Double(comic.entries.count)).labelsHidden() }
+            }
+        }
+    }
+
     private func row(_ entry: Library.Entry) -> some View {
         HStack(spacing: 8) {
-            Color(white: 0.2).frame(width: 46, height: 46)
-                .overlay { RemotePicture(url: library.poster(for: entry.post) ?? entry.post.preview?.url, pixels: 120) }
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+            picture(entry.post)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.post.artists.first.map(readable) ?? "Unknown artist").lineLimit(1)
                 Text(status(entry)).font(.caption2).foregroundStyle(entry.problem == nil ? Color.secondary : .orange).lineLimit(2)

@@ -19,7 +19,7 @@ struct PostView: View {
                 actions
                 Text(facts).font(.footnote).foregroundStyle(.secondary)
                 if post.comments > 0 { row("Comments", "\(post.comments)", .comments(post)) }
-                ForEach(post.pools, id: \.self) { row("Comic or series", nil, .feed(.pool($0), "Comic")) }
+                ForEach(post.pools, id: \.self) { row("Comic or series", nil, .comic($0)) }
                 if let parent = post.parent { row("Belongs to", nil, .feed(.search("id:\(parent)"), "Original post")) }
                 if !post.children.isEmpty { row("Versions", "\(post.children.count)", .feed(.search("parent:\(post.id)"), "Versions")) }
                 ForEach(Self.kinds, id: \.0) { kind, title in

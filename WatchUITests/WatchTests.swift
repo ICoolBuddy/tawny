@@ -133,6 +133,105 @@ final class WatchTests: XCTestCase {
         }
     }
 
+    /// Ten posts at once from a list, then only their sound.
+    func testSaveAListAndListen() {
+        launch()
+        wait("card.200")
+        thing("more").tap()
+        wait("options.listen")
+        sleep(1)
+        shot("20 list options")
+        reach("save.10")
+        thing("save.10").tap()
+        XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 15), "it does not ask")
+        sleep(1)
+        shot("21 save ten posts")
+        app.buttons["Save"].firstMatch.tap()
+        gone("options")
+        wait("card.200")
+        app.swipeRight()
+        wait("menu")
+        app.staticTexts["Downloads"].firstMatch.tap()
+        wait("library.listen")
+        reach("saved.199")
+        sleep(1)
+        shot("22 ten downloads")
+        XCUIDevice.shared.rotateDigitalCrown(delta: -3)
+        reach("library.listen")
+        thing("library.listen").tap()
+        wait("listen.on", 25)
+        sleep(1)
+        shot("23 listen")
+        thing("listen.Next video").tap()
+        wait("listen.on", 25)
+        // Longer than the clip: the next one has to begin by itself.
+        sleep(6)
+        wait("listen.on", 25)
+        thing("listen.Pause").tap()
+        wait("listen.Play")
+        app.swipeDown()
+        gone("viewer")
+        wait("library.listen")
+    }
+
+    /// The page the comic says it is on.
+    @discardableResult
+    private func waitForPage(line: UInt = #line, _ fits: (String) -> Bool) -> String {
+        wait("comic.page", line: line)
+        for _ in 0..<30 where !fits(thing("comic.page").label) { usleep(500_000) }
+        let page = thing("comic.page").label
+        XCTAssertTrue(fits(page), "the comic is at \(page)", line: line)
+        return page
+    }
+
+    /// Saves a comic whole, reads on, and is there again after a restart.
+    func testComic() {
+        launch()
+        wait("card.200")
+        app.swipeRight()
+        wait("menu")
+        app.staticTexts["Comics"].firstMatch.tap()
+        wait("comic.7")
+        sleep(1)
+        shot("24 comics")
+        thing("comic.7").tap()
+        waitForPage { $0 == "1 of 30" }
+        sleep(1)
+        shot("25 comic")
+        thing("more").tap()
+        reach("save.0")
+        thing("save.0").tap()
+        XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 15), "it does not ask")
+        app.buttons["Save"].firstMatch.tap()
+        gone("options")
+        for _ in 0..<5 { XCUIDevice.shared.rotateDigitalCrown(delta: 1) }
+        sleep(2)
+        let place = waitForPage { $0 != "1 of 30" && $0.hasSuffix(" of 30") }
+        shot("26 comic, further on")
+        app.terminate()
+        launch()
+        wait("card.200")
+        app.swipeRight()
+        wait("menu")
+        app.staticTexts["Comics"].firstMatch.tap()
+        wait("mark.7")
+        sleep(1)
+        shot("27 comics, continue")
+        XCTAssertTrue(app.staticTexts["Page \(place)"].exists, "the place is not kept")
+        thing("mark.7").tap()
+        waitForPage { $0 == place }
+        sleep(1)
+        shot("28 comic, opened again")
+        app.navigationBars.buttons.firstMatch.tap()
+        wait("mark.7")
+        app.navigationBars.buttons.firstMatch.tap()
+        wait("menu")
+        app.staticTexts["Downloads"].firstMatch.tap()
+        wait("comic.7")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '30 pages'")).firstMatch.waitForExistence(timeout: 40), "not all pages were saved")
+        shot("29 saved comic")
+    }
+
     func testNothingIsShownWithTheWristDown() {
         launch("-TawnyDemoDimmed", "YES")
         wait("cover")

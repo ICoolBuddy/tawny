@@ -76,7 +76,7 @@ extension View {
 }
 
 enum Route: Hashable {
-    case feed(Feed, String), post(Post), comments(Post), popular, saved, following, search, library, settings
+    case feed(Feed, String), comic(Int), comics, post(Post), comments(Post), popular, saved, following, search, library, settings
 }
 
 struct Root: View {
@@ -93,9 +93,12 @@ struct Root: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .navigationTitle(["Tawny", "Following", "Hot", "Favourites"][page])
+                .listOptions(page > 0 ? FeedModel.of(FeedModel.first[page - 1]) : nil)
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .feed(let feed, let title): FeedPage(feed: feed, title: title)
+                    case .comic(let id): ComicPage(id: id)
+                    case .comics: ComicsView()
                     case .post(let post): PostView(post: post)
                     case .comments(let post): CommentsView(post: post)
                     case .popular: PopularView()

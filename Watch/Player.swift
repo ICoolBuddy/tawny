@@ -7,6 +7,8 @@ import WatchKit
 @MainActor
 final class Player: ObservableObject {
     let list: FeedModel
+    /// Only the sound: from one video with sound to the next, without a picture.
+    let listens: Bool
     let player = AVPlayer()
     @Published private(set) var post: Post
     /// Until the first frame has really been shown.
@@ -20,11 +22,11 @@ final class Player: ObservableObject {
 
     private var open = false
     private var hasSound = false
-    private var position = 0.0
-    private var length = 0.0
+    private(set) var position = 0.0
+    private(set) var length = 0.0
     private var isPlaying = false
     /// Told to play, also while it still loads. Not asked of the player at a press: the system's player may have answered the same press already.
-    private var runs = false
+    private(set) var runs = false
     /// Paused by hand. Everything else that stops the player (the session changing, a call, Siri) is not the owner's wish, and the video goes on afterwards.
     private var pausedByHand = false
     private var interrupted = false
@@ -48,9 +50,10 @@ final class Player: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var volumeObserver: NSKeyValueObservation?
 
-    init(_ post: Post, in list: FeedModel) {
+    init(_ post: Post, in list: FeedModel, listens: Bool = false) {
         self.post = post
         self.list = list
+        self.listens = listens
     }
 
     // MARK: Opening and moving
@@ -80,24 +83,26 @@ final class Player: ObservableObject {
         Log.add("closed")
     }
 
-    func canStep(_ by: Int) -> Bool { neighbour(by, videosOnly: false) != nil }
+    func canStep(_ by: Int) -> Bool { listens || neighbour(by, videosOnly: false) != nil }
 
     private func neighbour(_ by: Int, videosOnly: Bool) -> Post? {
         let posts = list.posts
         guard var at = posts.firstIndex(where: { $0.id == post.id }) else { return nil }
         at += by
         while posts.indices.contains(at) {
-            if !videosOnly || posts[at].kind == .video { return posts[at] }
+            if fits(posts[at], videosOnly) { return posts[at] }
             at += by
         }
         return nil
     }
 
+    private func fits(_ post: Post, _ videosOnly: Bool) -> Bool { listens ? post.hasSound : !videosOnly || post.kind == .video }
+
     /// Another post of the list. Headphones move between videos only and go round at the end.
     func step(_ by: Int, videosOnly: Bool = false) {
         guard open else { return }
         if let next = neighbour(by, videosOnly: videosOnly) { return show(next) }
-        guard videosOnly else { return }
+        guard videosOnly || listens else { return }
         moving?.cancel()
         moving = Task {
             if by > 0 {
@@ -109,7 +114,7 @@ final class Player: ObservableObject {
                     if let next = neighbour(by, videosOnly: true) { return show(next) }
                 }
             }
-            let videos = list.posts.filter { $0.kind == .video }
+            let videos = list.posts.filter { fits($0, true) }
             guard let next = by > 0 ? videos.first : videos.last else { return }
             if next.id == post.id { replay() } else { show(next) }
         }
@@ -126,6 +131,7 @@ final class Player: ObservableObject {
     }
 
     private func load() {
+        list.lastOpened = post.id
         ticker?.cancel()
         checking?.cancel()
         loading = true
@@ -149,7 +155,7 @@ final class Player: ObservableObject {
         }
         let saved = Library.shared.file(for: post)
         Self.file = saved
-        guard let url = saved ?? post.stream(shortSide: UserDefaults.standard.integer(forKey: Prefs.streamSide))?.url else {
+        guard let url = saved ?? post.stream(shortSide: listens ? 1 : UserDefaults.standard.integer(forKey: Prefs.streamSide))?.url else {
             failed = "No video for the Watch"
             return
         }
@@ -370,7 +376,7 @@ final class Player: ObservableObject {
             Task { @MainActor in
                 guard let self, self.open, let item, item === self.player.currentItem else { return }
                 Places.forget(self.post)
-                if UserDefaults.standard.string(forKey: Prefs.atEnd) == "next" { self.step(1, videosOnly: true) } else { self.replay() }
+                if self.listens || UserDefaults.standard.string(forKey: Prefs.atEnd) == "next" { self.step(1, videosOnly: true) } else { self.replay() }
                 self.keepNamed()
             }
         })

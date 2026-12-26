@@ -75,6 +75,7 @@ public struct Pool: Decodable, Identifiable, Sendable, Hashable {
     public var name: String
     public var post_ids: [Int]
     public var is_active: Bool?
+    public var post_count: Int?
     public var title: String { name.replacingOccurrences(of: "_", with: " ") }
 }
 
@@ -103,7 +104,7 @@ public struct Site: Sendable {
     private let base: URL
     private let pace: Pace
     private let transport: Transport
-    public static let agent = "Tawny/0.2 (personal viewer)"
+    public static let agent = "Tawny/0.3 (personal viewer)"
 
     public init(login: Login?, base: URL = URL(string: "https://e621.net")!, pace: Pace = Pace(), transport: @escaping Transport = Site.network) {
         self.login = login
@@ -147,6 +148,12 @@ public struct Site: Sendable {
     public func savedSearches() async throws -> [SavedSearch] { try list(await get("/saved_searches.json")).filter { $0.is_subscription != true } }
     public func subscriptions() async throws -> [Subscription] { try list(await get("/tag_subscriptions.json")) }
     public func pool(_ id: Int) async throws -> Pool { try decode(Pool.self, await get("/pools/\(id).json")) }
+
+    /// Comics and series, the ones with new pages first; with a text only those that have it in their name.
+    public func pools(named text: String = "") async throws -> [Pool] {
+        let words = text.split(whereSeparator: \.isWhitespace).joined(separator: "_")
+        return try list(await get("/pools.json", [("limit", "40"), ("search[category]", "series")] + (words.isEmpty ? [] : [("search[name_matches]", "*\(words)*")])))
+    }
 
     public func comments(on post: Int) async throws -> [Comment] {
         try list(await get("/comments.json", [("group_by", "comment"), ("search[post_id]", "\(post)"), ("search[order]", "id_asc"), ("limit", "100")]))

@@ -4,26 +4,29 @@ import TawnyKit
 /// Pictures edge to edge, moved with the crown. A tap on one opens it large; the line below leads to the post.
 struct FeedView: View {
     @ObservedObject var model: FeedModel
-    /// Pages of a comic are shown whole.
-    var isComic = false
     @State private var opened: Opened?
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 6) {
                 ForEach(model.posts) { post in
-                    Card(post: post, isComic: isComic) { opened = Opened(post: post, list: model) }
+                    Card(post: post, isComic: false) { opened = Opened(post: post, list: model) }
                         .onAppear { if model.posts.suffix(6).first?.id == post.id { Task { await model.more() } } }
                 }
-                footer
+                FeedEnd(model: model)
             }
         }
         .accessibilityIdentifier("feed")
         .task { await model.open() }
         .viewer($opened)
     }
+}
 
-    @ViewBuilder private var footer: some View {
+/// Below the last post: loading, what went wrong, or why there is nothing.
+struct FeedEnd: View {
+    @ObservedObject var model: FeedModel
+
+    var body: some View {
         VStack(spacing: 8) {
             switch model.state {
             case .loading: ProgressView().accessibilityLabel("Loading")
@@ -50,9 +53,18 @@ struct FeedView: View {
 
 struct Card: View {
     let post: Post
+    /// Pages of a comic are shown whole.
     let isComic: Bool
     let open: () -> Void
     @ObservedObject private var marks = Marks.shared
+
+    static func picture(of post: Post) -> URL? { post.sample?.url ?? post.preview?.url ?? post.original.url }
+
+    private var url: URL? {
+        // A saved page is there without a connection.
+        if isComic, post.kind != .video, let saved = Library.shared.file(for: post) { return saved }
+        return Self.picture(of: post)
+    }
 
     private var aspect: Double { isComic ? max(0.2, post.aspect) : min(2, max(0.7, post.aspect)) }
 
@@ -62,7 +74,7 @@ struct Card: View {
                 Color(white: 0.12)
                     .aspectRatio(aspect, contentMode: .fit)
                     // Long pictures need more height for the same width.
-                    .overlay { RemotePicture(url: post.sample?.url ?? post.preview?.url ?? post.original.url, small: post.preview?.url, pixels: Int(min(1800, 420 * max(1, 1 / post.aspect)))) }
+                    .overlay { RemotePicture(url: url, small: post.preview?.url, pixels: Int(min(1800, 420 * max(1, 1 / post.aspect)))) }
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(alignment: .bottomTrailing) { badge }
                     .contentShape(Rectangle())
@@ -117,7 +129,6 @@ struct FeedPage: View {
     let feed: Feed
     let title: String
     @StateObject private var model: FeedModel
-    @ObservedObject private var session = Session.shared
 
     init(feed: Feed, title: String) {
         self.feed = feed
@@ -131,22 +142,10 @@ struct FeedPage: View {
         return text
     }
 
-    private var isComic: Bool { if case .pool = feed { true } else { false } }
-
     var body: some View {
-        FeedView(model: model, isComic: isComic)
+        FeedView(model: model)
             .navigationTitle(title)
-            .toolbar {
-                if let tag {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        let follows = session.follows?[tag] != nil
-                        Button { Task { await session.toggleFollow(tag) } } label: { Image(systemName: follows ? "bell.fill" : "bell") }
-                            .disabled(session.follows == nil)
-                            .accessibilityLabel(follows ? "Stop following" : "Follow")
-                    }
-                }
-            }
-            .task { if tag != nil { await session.loadFollows() } }
+            .listOptions(model, tag: tag)
     }
 }
 
