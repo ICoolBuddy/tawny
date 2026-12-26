@@ -313,7 +313,6 @@ struct SearchView: View {
 struct SaveSearch: View {
     let query: String
     @ObservedObject private var session = Session.shared
-    @State private var isBusy = false
     @State private var asks = false
 
     var body: some View {
@@ -322,16 +321,14 @@ struct SaveSearch: View {
             RowLabel(image: saved ? "bookmark.fill" : "bookmark", title: saved ? "Search saved" : "Save this search", detail: saved ? "In your account" : "To your account on the site").pane()
         }
         .buttonStyle(.safe)
-        .disabled(isBusy || session.searches == nil)
+        .disabled(session.searches == nil)
         .accessibilityIdentifier(saved ? "search.saved" : "search.save")
         .task { await session.loadSearches() }
         .confirmationDialog("Remove it from the saved searches of your account?", isPresented: $asks, titleVisibility: .visible) { Button("Remove", role: .destructive) { toggle() } }
     }
 
     private func toggle() {
-        guard !isBusy else { return }
-        isBusy = true
-        Task { await session.toggleSaved(query); isBusy = false }
+        session.toggleSaved(query)
     }
 }
 

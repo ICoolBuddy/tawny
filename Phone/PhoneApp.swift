@@ -1,11 +1,14 @@
 import SwiftUI
 import TawnyKit
+import VideoToolbox
 
 @main
 struct PhoneApp: App {
     @UIApplicationDelegateAdaptor private var delegate: Delegate
 
     init() {
+        // The originals are VP9 for the most part; the system only shows that when asked for it.
+        VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)
         Prefs.start()
         Link.shared.start()
     }
@@ -96,13 +99,15 @@ struct Root: View {
             // On iOS 27 the search tab is a normal tab and its field hides under the title until pulled down.
             // Tapping it starts a search at once, with the field in the tab bar where the thumb is.
             .tabViewSearchActivation(.searchTabSelection)
-            .tabViewBottomAccessory(isEnabled: play.post != nil) { MiniPlayer { showPlayer() } }
+            .tabViewBottomAccessory(isEnabled: play.listens) { MiniPlayer { showPlayer() } }
             // Another account: nothing of the last one stays open.
             .id(session.name)
             .overlay(alignment: .top) { Notice() }
             .fullScreenCover(item: $opened, onDismiss: { if let next { self.next = nil; active.path.append(next) }; door.viewerClosed() }) { one in
                 Viewer(one) { route in next = route; opened = nil }
             }
+            // The small window was tapped: back into the app, to the large view.
+            .onChange(of: play.returns) { showPicture() }
             .fullScreenCover(isPresented: $door.isOpen, onDismiss: { if door.wantsPicture { door.wantsPicture = false; showPicture() } }) { ListenPage() }
         } else { NavigationStack { SignInView(isFirst: true) }.tint(.amber) }
     }

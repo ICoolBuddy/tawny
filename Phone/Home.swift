@@ -115,18 +115,18 @@ struct ListMenu: View {
                 Button(on ? "Take off Home" : "Keep in Home", systemImage: on ? "rectangle.stack.badge.minus" : "rectangle.stack.badge.plus") { lists.change { if on { $0.remove(feed.key) } else { $0.add(.init(feed, title)) } } }
                     .disabled(on ? lists.timelines.entries.count == 1 : lists.timelines.isFull)
             }
-            if let tag, let follows = session.follows {
-                Button(follows[tag] != nil ? "Stop following" : "Follow \(readable(tag))", systemImage: follows[tag] != nil ? "bell.slash" : "bell") { Task { await session.toggleFollow(tag) } }
+            if let tag, session.follows != nil {
+                Button(session.isFollowed(tag) ? "Stop following" : "Follow \(readable(tag))", systemImage: session.isFollowed(tag) ? "bell.slash" : "bell") { session.toggleFollow(tag) }
             }
             if let query = model.feed?.savable, session.searches != nil {
-                Button(session.isSaved(query) ? "Remove from saved searches" : "Save this search", systemImage: session.isSaved(query) ? "bookmark.slash" : "bookmark") { if session.isSaved(query) { asks = true } else { Task { await session.toggleSaved(query) } } }
+                Button(session.isSaved(query) ? "Remove from saved searches" : "Save this search", systemImage: session.isSaved(query) ? "bookmark.slash" : "bookmark") { if session.isSaved(query) { asks = true } else { session.toggleSaved(query) } }
             }
             NavigationLink(value: Route.timelines) { Label("Change the lists", systemImage: "slider.horizontal.3") }
         } label: { Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold)).foregroundStyle(Color.words).frame(width: 44, height: 44).glassEffect(.regular.interactive(), in: Circle()).contentShape(Circle()) }
         .accessibilityLabel("More").accessibilityIdentifier("more")
         .task { if tag != nil { await session.loadFollows() }; if model.feed?.savable != nil { await session.loadSearches() } }
         .confirmationDialog("Remove it from the saved searches of your account?", isPresented: $asks, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) { if let query = model.feed?.savable { Task { await session.toggleSaved(query) } } }
+            Button("Remove", role: .destructive) { if let query = model.feed?.savable { session.toggleSaved(query) } }
         }
     }
 }

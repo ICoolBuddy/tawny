@@ -11,6 +11,10 @@ public struct Shelf: Codable, Equatable, Sendable {
         public var file: String?
         public var bytes: Int64 = 0
         public var hasOriginalSound = false
+        /// The picture is the one that was uploaded, too, not the site's copy of it.
+        public var isOriginal = false
+        /// The original was here and could not be shown: the site's copy is taken.
+        public var originalFails = false
         /// Why it stopped for good. A missing connection is no reason.
         public var problem: String?
         /// Failures in a row that were not the connection's fault.
@@ -225,7 +229,7 @@ public struct Shelf: Codable, Equatable, Sendable {
 }
 
 extension Shelf.Item {
-    private enum Key: String, CodingKey { case post, added, stage, file, bytes, hasOriginalSound, problem, failures }
+    private enum Key: String, CodingKey { case post, added, stage, file, bytes, hasOriginalSound, isOriginal, originalFails, problem, failures }
 
     /// Only the post itself has to be there.
     public init(from decoder: Decoder) throws {
@@ -235,6 +239,8 @@ extension Shelf.Item {
         file = try? box.decode(String.self, forKey: .file)
         bytes = (try? box.decode(Int64.self, forKey: .bytes)) ?? 0
         hasOriginalSound = (try? box.decode(Bool.self, forKey: .hasOriginalSound)) ?? false
+        isOriginal = (try? box.decode(Bool.self, forKey: .isOriginal)) ?? false
+        originalFails = (try? box.decode(Bool.self, forKey: .originalFails)) ?? false
         problem = try? box.decode(String.self, forKey: .problem)
         failures = (try? box.decode(Int.self, forKey: .failures)) ?? 0
     }

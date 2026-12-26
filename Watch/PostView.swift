@@ -59,7 +59,7 @@ struct PostView: View {
         .task { await load() }
         .confirmationDialog(held.map(readable) ?? "", isPresented: Binding { held != nil } set: { if !$0 { held = nil } }, titleVisibility: .visible) {
             if let held {
-                if session.follows != nil { Button(session.follows?[held] != nil ? "Stop following" : "Follow") { Task { await session.toggleFollow(held) } } }
+                if session.follows != nil { Button(session.isFollowed(held) ? "Stop following" : "Follow") { session.toggleFollow(held) } }
                 Button("Hide on this Watch", role: .destructive) { session.hide(held) }
             }
         }
@@ -78,7 +78,7 @@ struct PostView: View {
     }
 
     private func artist(_ name: String) -> some View {
-        let follows = session.follows?[name] != nil
+        let follows = session.isFollowed(name)
         return HStack(spacing: 2) {
             NavigationLink(value: Route.feed(.search(name), readable(name))) {
                 HStack(spacing: 8) {
@@ -95,7 +95,7 @@ struct PostView: View {
                 .pane([], tint.left)
             }
             .accessibilityIdentifier("artist.\(name)")
-            Button { Task { await session.toggleFollow(name) } } label: {
+            Button { session.toggleFollow(name) } label: {
                 Image(systemName: follows ? "bell.fill" : "bell").font(.system(size: 17, weight: .semibold)).foregroundStyle(follows ? Color.amber : .words)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 46).frame(minHeight: 44, maxHeight: .infinity)

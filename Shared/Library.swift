@@ -211,8 +211,12 @@ final class Library: ObservableObject {
     private func update(_ id: Int, _ work: (inout Entry) -> Void) { change { $0.change(id, work) } }
 
     /// The next file of a post: its name while loading, where it is, and how large the site says it is.
-    private static func source(of post: Post, _ stage: Entry.Stage) -> (name: String, url: URL, size: Int64)? {
-        if stage == .sound { return post.original.url.map { ("\(post.id)-original.\(post.ext)", $0, Int64(post.size)) } }
+    /// The iPhone keeps what was uploaded, picture and sound; the Watch cannot show it.
+    private static func keepsWhole(_ entry: Entry) -> Bool { Device.isPhone && entry.post.hasPlayableOriginal && !entry.originalFails }
+
+    private static func source(of entry: Entry, _ stage: Entry.Stage) -> (name: String, url: URL, size: Int64)? {
+        let post = entry.post
+        if stage == .sound || keepsWhole(entry) { return post.original.url.map { ("\(post.id)-original.\(post.ext)", $0, Int64(post.size)) } }
         if post.kind == .video {
             guard let best = post.mp4s.first(where: { $0.url != nil }), let url = best.url else { return nil }
             return ("\(post.id)-site.mp4", url, Int64(best.size))
@@ -226,11 +230,11 @@ final class Library: ObservableObject {
         while let entry = shelf.pending {
             busy = entry.id
             do {
-                guard let source = Self.source(of: entry.post, entry.stage) else { throw Trouble.gone }
+                guard let source = Self.source(of: entry, entry.stage) else { throw Trouble.gone }
                 let part = try await fetch(source.name, source.url, source.size, for: entry.id)
                 // Removed meanwhile.
                 guard shelf.items[entry.id] != nil else { busy = nil; sweep(); continue }
-                if entry.stage == .media { try await keep(part, source.name, entry.post) } else { await improve(part, entry) }
+                if entry.stage == .media { try await keep(part, source.name, entry) } else if Self.keepsWhole(entry) { try await whole(part, entry) } else { await improve(part, entry) }
                 broken = 0
                 isWaitingForNetwork = false
                 order()
@@ -264,10 +268,12 @@ final class Library: ObservableObject {
         if shelf.pending == nil { isWaitingForNetwork = false }
     }
 
-    private func keep(_ part: URL, _ name: String, _ post: Post) async throws {
+    private func keep(_ part: URL, _ name: String, _ entry: Entry) async throws {
+        let post = entry.post
         if poster(for: post) == nil, let small = post.still(webp: Pictures.readsWebp) ?? post.preview?.url, let picture = try? await Loader.shared.file(small, .later) {
             try? FileManager.default.copyItem(at: picture, to: Self.folder.appending(path: "\(post.id)-poster"))
         }
+        if Self.keepsWhole(entry) { return try await whole(part, entry) }
         let target = Self.folder.appending(path: name)
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.moveItem(at: part, to: target)
@@ -278,6 +284,7 @@ final class Library: ObservableObject {
             $0.failures = 0
             $0.stage = better ? .sound : .done
             $0.hasOriginalSound = post.ext == "mp4"
+            $0.isOriginal = post.ext == "mp4"
         }
         Log.add("saved \(Self.size(target) / 1_000_000) MB")
         if !better { tellIfDone() }
@@ -285,6 +292,67 @@ final class Library: ObservableObject {
 
     /// One tap on the wrist for the last file, not one for each of fifty.
     private func tellIfDone() { if shelf.pending == nil { Haptics.play(.success) } }
+
+    /// The upload itself, moved into a file the iPhone can play; nothing in it is converted. What was here before stays until this one is seen to work.
+    private func whole(_ original: URL, _ entry: Entry) async throws {
+        // No room for the second file is no fault of the video.
+        guard Self.free > Self.size(original) + 200_000_000 else { throw Trouble.full }
+        let name = "\(entry.id)-original.mp4", new = Self.folder.appending(path: name), part = Self.folder.appending(path: "\(entry.id)-new.mp4")
+        let sounds = entry.post.hasSound, length = entry.post.duration
+        let made = await Task.detached(priority: .utility) { () -> Bool in
+            do {
+                try? FileManager.default.removeItem(at: part)
+                try Repack.mp4(fromWebM: original, to: part)
+                return await Self.shows(part, sounds: sounds, length: length)
+            } catch { return false }
+        }.value
+        Log.add("original: \(made ? "yes" : "no")")
+        guard shelf.items[entry.id] != nil else { return remove(part, original) }
+        if made { remove(new) }
+        guard made, (try? FileManager.default.moveItem(at: part, to: new)) != nil else {
+            // The site's copy instead, with this one's sound when that is possible.
+            update(entry.id) { $0.originalFails = true }
+            remove(part)
+            return entry.stage == .sound ? await improve(original, entry) : remove(original)
+        }
+        remove(original)
+        update(entry.id) {
+            $0.file = name
+            $0.bytes = Self.size(new)
+            $0.hasOriginalSound = true
+            $0.isOriginal = true
+            $0.failures = 0
+            $0.stage = .done
+        }
+        busy = nil
+        sweep()
+        tellIfDone()
+    }
+
+    private func remove(_ files: URL...) { for file in files { try? FileManager.default.removeItem(at: file) } }
+
+    /// A picture really comes out of it: "playable" alone is said of files that stay black, too.
+    nonisolated private static func shows(_ url: URL, sounds: Bool, length: Double?) async -> Bool {
+        #if os(iOS)
+        let asset = AVURLAsset(url: url)
+        guard let (playable, duration) = try? await asset.load(.isPlayable, .duration), playable else { return false }
+        if let length, length > 0, abs(duration.seconds - length) > 2.5 { return false }
+        if sounds, (try? await asset.loadTracks(withMediaType: .audio))?.isEmpty ?? true { return false }
+        let maker = AVAssetImageGenerator(asset: asset)
+        maker.maximumSize = CGSize(width: 64, height: 64)
+        return (try? await maker.image(at: .zero)) != nil
+        #else
+        return false
+        #endif
+    }
+
+    /// Videos saved before the iPhone kept originals.
+    var withoutOriginal: [Entry] { shelf.items.values.filter { $0.stage == .done && $0.problem == nil && !$0.isOriginal && Self.keepsWhole($0) } }
+    func getOriginals() {
+        let ids = withoutOriginal.map(\.id)
+        change { shelf in for id in ids { shelf.change(id) { $0.stage = .sound; $0.failures = 0 } } }
+        goOn()
+    }
 
     /// Puts the original's sound under the picture that is here already. When that is not possible, the site's sound stays.
     private func improve(_ original: URL, _ entry: Entry) async {
@@ -404,9 +472,9 @@ final class Library: ObservableObject {
         for entry in shelf.waiting.prefix(20) {
             var stages = [entry.stage]
             // The file with the better sound comes after the video, perhaps when nobody looks any more.
-            if entry.stage == .media, entry.post.needsOriginal(forSound: Prefs.isOn(Prefs.originalSound)) { stages.append(.sound) }
+            if entry.stage == .media, !Self.keepsWhole(entry), entry.post.needsOriginal(forSound: Prefs.isOn(Prefs.originalSound)) { stages.append(.sound) }
             for stage in stages {
-                guard let source = Self.source(of: entry.post, stage), !source.url.isFileURL, source.size > 0, Store.shared.find(source.url) == nil else { continue }
+                guard let source = Self.source(of: entry, stage), !source.url.isFileURL, source.size > 0, Store.shared.find(source.url) == nil else { continue }
                 let done = Self.size(Courier.folder.appending(path: "part-\(source.name)"))
                 room -= (source.size - done) * 2
                 guard room > 0 else { return Courier.shared.order(jobs) }
