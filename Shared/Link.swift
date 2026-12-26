@@ -2,13 +2,13 @@ import Foundation
 import TawnyKit
 import WatchConnectivity
 
-/// The connection between the two apps. The Watch asks for the login and gets it as a live answer: a stored message would leave the key in a file.
+/// The connection between the two apps. The Watch asks for the logins and gets them as a live answer: a stored message would leave the keys in a file.
 final class Link: NSObject, WCSessionDelegate {
     static let shared = Link()
 
-    enum Answer { case login(Login), signedOut, away }
+    enum Answer { case accounts(AccountBook), signedOut, away }
 
-    /// The other app says that the login changed (true) or is gone (false).
+    /// The other app says that the logins changed (true) or are all gone (false).
     @MainActor var loginChanged: ((Bool) -> Void)?
 
     func start() {
@@ -30,16 +30,13 @@ final class Link: NSObject, WCSessionDelegate {
 
     #if os(watchOS)
     /// This starts the iPhone app in the background when it is not running.
-    func askForLogin() async -> Answer {
+    func askForAccounts() async -> Answer {
         let session = WCSession.default
         guard session.activationState == .activated, session.isReachable else { return .away }
         return await withCheckedContinuation { continuation in
             session.sendMessage(["want": "login"], replyHandler: { answer in
-                if let name = answer["name"] as? String, let key = answer["key"] as? String {
-                    continuation.resume(returning: .login(Login(name: name, key: key)))
-                } else {
-                    continuation.resume(returning: .signedOut)
-                }
+                let logins = ((answer["accounts"] as? [[String]]) ?? []).filter { $0.count == 2 }.map { Login(name: $0[0], key: $0[1]) }
+                continuation.resume(returning: logins.isEmpty ? .signedOut : .accounts(AccountBook(logins, active: answer["active"] as? String)))
             }, errorHandler: { _ in continuation.resume(returning: .away) })
         }
     }
@@ -47,8 +44,9 @@ final class Link: NSObject, WCSessionDelegate {
     func send(log: String) { WCSession.default.transferUserInfo(["log": log]) }
     #else
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
-        guard message["want"] as? String == "login", let login = Vault.read() else { return replyHandler([:]) }
-        replyHandler(["name": login.name, "key": login.key])
+        guard message["want"] as? String == "login", case .book(let book) = Vault.read(), let current = book.current else { return replyHandler([:]) }
+        // The last two are what a Watch app up to 0.3.0 reads.
+        replyHandler(["accounts": book.logins.map { [$0.name, $0.key] }, "active": current.id, "name": current.name, "key": current.key])
     }
 
     /// Only that something changed; the Watch then asks.

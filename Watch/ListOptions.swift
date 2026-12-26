@@ -63,7 +63,7 @@ private struct OptionsView: View {
         .task { if tag != nil { await session.loadFollows() } }
         .confirmationDialog(question, isPresented: $asks, titleVisibility: .visible) {
             Button("Save") {
-                if let batch { Library.shared.add(batch.posts, comic: comic.map { ($0.id, $0.title, model.posts.map(\.id)) }) }
+                if let comic { Library.shared.add(comic: comic.id, comic.title, model.posts) } else if let batch { Library.shared.add(batch.posts) }
                 dismiss()
             }
         }
@@ -91,10 +91,10 @@ private struct OptionsView: View {
         let wanted = count ?? 1500
         guard await model.load(until: { model.posts.count >= wanted }) else { message = "No connection. Try again."; return }
         let library = Library.shared
-        let new = Batch(model.posts, first: count, saved: Set(library.entries.map(\.id)), originalSound: Prefs.isOn(Prefs.originalSound))
+        let new = Batch(model.posts, first: count, saved: Set(library.shelf.items.keys), originalSound: Prefs.isOn(Prefs.originalSound))
         guard !new.posts.isEmpty else {
             // Pages that were saved one by one still become part of the comic.
-            if let comic { library.add([], comic: (comic.id, comic.title, model.posts.map(\.id))) }
+            if let comic { library.add(comic: comic.id, comic.title, model.posts) } else { library.add(Array(model.posts.prefix(wanted))) }
             message = model.posts.isEmpty ? "Nothing to save here." : "All of these are saved already."
             return
         }

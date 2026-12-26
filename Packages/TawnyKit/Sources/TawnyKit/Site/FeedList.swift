@@ -27,6 +27,9 @@ public struct FeedList: Sendable {
         isFresh = true
     }
 
+    /// The remembered posts stay where they are under the reader; older ones are added below from `next` on.
+    public mutating func goOn(from next: Feed.Page?) { self.next = next; isFresh = true }
+
     /// How many posts were added that can be seen.
     @discardableResult
     public mutating func append(_ page: [Post], next: Feed.Page?) -> Int {

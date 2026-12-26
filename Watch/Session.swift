@@ -3,114 +3,227 @@ import TawnyKit
 import WatchKit
 
 enum Prefs {
-    static let streamSide = "streamSide", atEnd = "atEnd", playsOn = "playsOn", originalSound = "originalSound"
+    static let streamSide = "streamSide", atEnd = "atEnd", playsOn = "playsOn", originalSound = "originalSound", cacheSize = "cacheSize"
 
     static func start() {
-        UserDefaults.standard.register(defaults: [streamSide: 720, atEnd: "repeat", playsOn: true, originalSound: true])
+        UserDefaults.standard.register(defaults: [streamSide: 720, atEnd: "repeat", playsOn: true, originalSound: true, cacheSize: 500_000_000])
     }
     static func isOn(_ key: String) -> Bool { UserDefaults.standard.bool(forKey: key) }
 }
 
-/// The account, and the one way to the site.
+/// The accounts, which one is on, and the one way to the site.
 @MainActor
 final class Session: ObservableObject {
     static let shared = Session()
 
     @Published private(set) var isReady = false
+    /// As the site writes them.
+    @Published private(set) var names: [String] = []
     @Published private(set) var name = ""
-    @Published private(set) var blacklist: Blacklist
+    /// What the site says about the account; kept for the next start.
+    @Published private(set) var account: Account?
+    @Published private(set) var blacklist = Blacklist("")
     /// Followed tags, with the numbers needed to stop following.
     @Published private(set) var follows: [String: Int]?
     @Published var notice: String?
-    /// Signed out here by hand: then the login is not fetched from the iPhone again by itself.
+    /// Signed out here by hand: then the logins are not fetched from the iPhone again by themselves.
     @Published var staysOut = UserDefaults.standard.bool(forKey: "staysOut") { didSet { UserDefaults.standard.set(staysOut, forKey: "staysOut") } }
     private(set) var site = Site(login: nil)
+    /// Rises when another account is turned on. What was asked before that is not used any more.
+    private(set) var round = 0
+    private var book = AccountBook()
     private let pace = Pace()
+    private var refreshed = Date.distantPast
+    /// The Keychain could not be read: nobody has signed out.
+    private var isLocked = false
+    /// The iPhone has other logins, and could not be asked yet.
+    private var hasToAsk = UserDefaults.standard.bool(forKey: "hasToAsk") { didSet { UserDefaults.standard.set(hasToAsk, forKey: "hasToAsk") } }
+
+    var id: String { name.lowercased() }
 
     private init() {
-        blacklist = Blacklist(UserDefaults.standard.string(forKey: "blacklist") ?? "")
         #if DEBUG
         if Demo.isOn {
-            site = Site(login: Login(name: "demo", key: "demo"), pace: Pace(gap: 0), transport: Demo.transport)
-            name = "demo"
-            isReady = !UserDefaults.standard.bool(forKey: "TawnyDemoSignedOut")
+            book = AccountBook([Login(name: "demo", key: "demo")] + (UserDefaults.standard.bool(forKey: "TawnyDemoSecondAccount") ? [Login(name: "second_demo", key: "demo")] : []), active: "demo")
+            if !UserDefaults.standard.bool(forKey: "TawnyDemoSignedOut") { turnOn() }
             return
         }
         #endif
-        if let login = Vault.read() { use(login) }
+        open()
         Link.shared.loginChanged = { [weak self] there in
             guard let self else { return }
-            if there { self.staysOut = false; Task { await self.askPhone() } } else { self.signOut() }
+            if there { self.staysOut = false; self.hasToAsk = true; Task { await self.askPhone() } } else { self.signOut() }
         }
     }
 
-    private func use(_ login: Login) {
+    private func open() {
+        switch Vault.read() {
+        case .book(let saved): isLocked = false; book = saved; turnOn()
+        case .nothing: isLocked = false
+        case .locked: isLocked = true
+        }
+    }
+
+    // MARK: Accounts
+
+    /// Everything that belongs to an account changes in one go.
+    private func turnOn() {
+        guard let login = book.current else { return }
+        round += 1
+        #if DEBUG
+        site = Demo.isOn ? Site(login: login, pace: Pace(gap: 0), transport: Demo.transport) : Site(login: login, pace: pace)
+        #else
         site = Site(login: login, pace: pace)
+        #endif
         name = login.name
+        names = book.logins.map(\.name)
+        follows = nil
+        notice = nil
+        refreshed = .distantPast
+        Own.adopt(login.id)
+        blacklist = Blacklist(Own.string("blacklist", login.id) ?? "")
+        account = Own.data("account", login.id).flatMap { try? JSONDecoder().decode(Account.self, from: $0) }
+        // This also runs while `Session.shared` is being made: nothing in here may ask for it.
+        FeedModel.accountChanged(keeping: book.logins.map(\.id))
+        Comics.shared.load(login.id)
+        Marks.shared.forget()
         isReady = true
+    }
+
+    func turnOn(_ name: String) {
+        guard name.lowercased() != id, names.contains(name) else { return }
+        book.select(name)
+        #if DEBUG
+        if !Demo.isOn { Vault.write(book) }
+        #else
+        Vault.write(book)
+        #endif
+        Library.shared.forgetMarks()
+        turnOn()
+        WKInterfaceDevice.current().play(.success)
+        Task { await refresh() }
     }
 
     /// Nil when it worked, otherwise what to do about it.
     @discardableResult
     func askPhone() async -> String? {
-        switch await Link.shared.askForLogin() {
-        case .login(let login):
-            let other = isReady && login.name != name
-            if other { signOut() }
-            guard Vault.write(login) else { return "The Watch could not save the login." }
-            use(login)
+        // The logins may be here already, behind a Watch that was locked.
+        if isLocked { open(); if isReady { return nil } }
+        switch await Link.shared.askForAccounts() {
+        case .accounts(let there):
+            let before = book.current, had = book.logins.map(\.id)
+            book.take(there)
+            guard Vault.write(book) else { return "The Watch could not save the login." }
+            hasToAsk = false
+            for gone in had where !book.logins.contains(where: { $0.id == gone }) { Own.erase(gone) }
+            if book.current?.id != before?.id {
+                if before != nil { Library.shared.forgetMarks() }
+                turnOn()
+            } else {
+                names = book.logins.map(\.name)
+                // The same person with a new key: nothing on screen has to go.
+                if book.current != before { site.login = book.current; refreshed = .distantPast }
+            }
             await refresh()
             return nil
-        case .signedOut: return "Sign in with Tawny on your iPhone."
+        case .signedOut:
+            hasToAsk = false
+            return "Sign in with Tawny on your iPhone."
         case .away: return "Open Tawny on your iPhone and keep it near."
         }
     }
 
+    /// All accounts, on this Watch. Downloads stay.
     func signOut() {
-        Vault.write(nil)
+        for login in book.logins { Own.erase(login.id) }
+        book = AccountBook()
+        Vault.write(book)
+        round += 1
         site = Site(login: nil, pace: pace)
         name = ""
+        names = []
+        account = nil
         follows = nil
         blacklist = Blacklist("")
-        UserDefaults.standard.removeObject(forKey: "blacklist")
-        FeedModel.forgetAll()
+        FeedModel.accountChanged(keeping: [])
+        Comics.shared.load("")
         Marks.shared.forget()
+        Library.shared.forgetMarks()
         Pictures.shared.clear()
         isReady = false
     }
 
-    private var refreshed = Date.distantPast
+    // MARK: What the site knows about the account
 
-    /// The blacklist is kept on the site, so it is read again now and then.
+    /// The app is in front. The blacklist is kept on the site, so it is read again now and then.
     func refresh() async {
+        if isLocked { open() }
+        if hasToAsk, !staysOut { await askPhone() }
         guard isReady, Date().timeIntervalSince(refreshed) > 3600 else { return }
         refreshed = Date()
+        let this = round, id = id
         do {
-            let text = try await site.account().blacklisted_tags ?? ""
-            UserDefaults.standard.set(text, forKey: "blacklist")
-            if Blacklist(text) != blacklist { blacklist = Blacklist(text) }
-        } catch { refreshed = .distantPast }
+            let new = try await site.account()
+            guard this == round else { return }
+            account = new
+            Own.set("account", id, try? JSONEncoder().encode(new))
+            let text = new.blacklisted_tags ?? ""
+            Own.set("blacklist", id, text)
+            if Blacklist(text) != blacklist {
+                blacklist = Blacklist(text)
+                FeedModel.blacklistChanged()
+            }
+        } catch {
+            guard this == round else { return }
+            refreshed = .distantPast
+            // Perhaps the iPhone has a newer key.
+            if error as? SiteError == .login { hasToAsk = true }
+        }
     }
 
     func loadFollows() async {
         guard follows == nil else { return }
-        if let list = try? await site.subscriptions() {
+        let this = round
+        if let list = try? await site.subscriptions(), this == round {
             follows = Dictionary(list.compactMap { entry in entry.tag_name.map { ($0, entry.id) } }, uniquingKeysWith: { first, _ in first })
         }
     }
 
     func toggleFollow(_ tag: String) async {
         guard let follows else { return }
+        let this = round
         do {
             if let id = follows[tag] { try await site.unsubscribe(id) } else { try await site.subscribe(to: tag) }
+            guard this == round else { return }
             self.follows = nil
             await loadFollows()
             WKInterfaceDevice.current().play(.success)
         } catch {
+            guard this == round else { return }
             notice = explain(error)
             WKInterfaceDevice.current().play(.failure)
         }
     }
+}
+
+/// Small things kept for each account by itself: searches, comics, blacklist. They go with the account.
+enum Own {
+    private static let kinds = ["blacklist", "account", "recentSearches", "comics"]
+    static func key(_ kind: String, _ account: String) -> String { "\(kind).\(account)" }
+    static func string(_ kind: String, _ account: String) -> String? { UserDefaults.standard.string(forKey: key(kind, account)) }
+    static func data(_ kind: String, _ account: String) -> Data? { UserDefaults.standard.data(forKey: key(kind, account)) }
+    static func set(_ kind: String, _ account: String, _ value: Any?) { UserDefaults.standard.set(value, forKey: key(kind, account)) }
+
+    /// Up to 0.3.0 there was one account and one of each: they belong to the first one that is turned on.
+    static func adopt(_ account: String) {
+        for kind in kinds {
+            guard let old = UserDefaults.standard.object(forKey: kind) else { continue }
+            if UserDefaults.standard.object(forKey: key(kind, account)) == nil { set(kind, account, old) }
+            UserDefaults.standard.removeObject(forKey: kind)
+        }
+    }
+
+    static func erase(_ account: String) { for kind in kinds { UserDefaults.standard.removeObject(forKey: key(kind, account)) } }
 }
 
 func explain(_ error: Error) -> String {
@@ -129,34 +242,58 @@ func explain(_ error: Error) -> String {
 @MainActor
 final class Marks: ObservableObject {
     static let shared = Marks()
-    @Published private var favourites: [Int: Bool] = [:]
-    @Published private var votes: [Int: Int] = [:]
+    @Published private var favourites: [Int: Wish<Bool>] = [:]
+    @Published private var votes: [Int: Wish<Int>] = [:]
     private var last: Task<Void, Never>?
 
-    func isFavourite(_ post: Post) -> Bool { favourites[post.id] ?? post.isFavourite }
-    func vote(_ post: Post) -> Int { votes[post.id] ?? post.vote }
+    func isFavourite(_ post: Post) -> Bool { favourites[post.id]?.shown ?? post.isFavourite }
+    func vote(_ post: Post) -> Int { votes[post.id]?.shown ?? post.vote }
+    /// With the own vote as it is shown.
+    func score(_ post: Post) -> Int { post.score + vote(post) - post.vote }
 
     func toggleFavourite(_ post: Post) {
-        let old = isFavourite(post)
-        favourites[post.id] = !old
-        send { try await $0.setFavourite(!old, post: post.id) } undo: { self.favourites[post.id] = old }
+        let new = !isFavourite(post)
+        favourites[post.id, default: Wish(post.isFavourite)].want(new)
+        send { try await $0.setFavourite(new, post: post.id) } answered: { ok in
+            self.favourites[post.id]?.answered(new, accepted: ok)
+            if ok { Self.keep(post.id) { $0.favourites += new == $0.isFavourite ? 0 : new ? 1 : -1; $0.isFavourite = new } }
+        }
     }
 
     func vote(_ value: Int, _ post: Post) {
-        let old = vote(post), new = old == value ? 0 : value
-        votes[post.id] = new
-        send { try await $0.vote(new, post: post.id) } undo: { self.votes[post.id] = old }
+        let new = vote(post) == value ? 0 : value
+        votes[post.id, default: Wish(post.vote)].want(new)
+        send { try await $0.vote(new, post: post.id) } answered: { ok in
+            self.votes[post.id]?.answered(new, accepted: ok)
+            if ok { Self.keep(post.id) { $0.score += new - $0.vote; $0.vote = new } }
+        }
     }
 
     func forget() { favourites = [:]; votes = [:] }
 
-    private func send(_ change: @escaping (Site) async throws -> Void, undo: @escaping @MainActor () -> Void) {
+    /// Read from the site just now: that counts, unless something newer was tapped.
+    func know(_ post: Post) {
+        if favourites[post.id].map({ $0.shown == $0.known }) ?? false { favourites[post.id] = nil }
+        if votes[post.id].map({ $0.shown == $0.known }) ?? false { votes[post.id] = nil }
+    }
+
+    /// Lists and saved posts have it right from now on, also after a restart.
+    private static func keep(_ id: Int, _ change: @escaping (inout Post) -> Void) {
+        FeedModel.change(id, change)
+        Library.shared.change(post: id, change)
+    }
+
+    private func send(_ change: @escaping (Site) async throws -> Void, answered: @escaping @MainActor (Bool) -> Void) {
         WKInterfaceDevice.current().play(.click)
-        let before = last, site = Session.shared.site
+        let before = last, site = Session.shared.site, round = Session.shared.round
         last = Task {
             await before?.value
-            do { try await change(site) } catch {
-                undo()
+            do {
+                try await change(site)
+                if round == Session.shared.round { answered(true) }
+            } catch {
+                guard round == Session.shared.round else { return }
+                answered(false)
                 Session.shared.notice = explain(error)
                 WKInterfaceDevice.current().play(.failure)
             }

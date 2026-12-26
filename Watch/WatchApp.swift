@@ -20,7 +20,10 @@ struct WatchApp: App {
                 case .active:
                     Library.shared.goOn()
                     Task { await Session.shared.refresh() }
-                case .background: Library.shared.handOver()
+                case .background:
+                    Library.shared.writeNow()
+                    Library.shared.handOver()
+                    Store.shared.write()
                 default: break
                 }
             }
@@ -76,17 +79,17 @@ extension View {
 }
 
 enum Route: Hashable {
-    case feed(Feed, String), comic(Int), comics, post(Post), comments(Post), popular, saved, following, search, library, settings
+    case feed(Feed, String), comic(Int), comics, post(Post), comments(Post), popular, saved, following, search, library, settings, accounts
 }
 
 struct Root: View {
     @ObservedObject private var session = Session.shared
     @State private var page = 1
-    @State private var path: [Route] = []
+    @StateObject private var navigator = Navigator()
 
     var body: some View {
         if session.isReady {
-            NavigationStack(path: $path) {
+            NavigationStack(path: $navigator.path) {
                 TabView(selection: $page) {
                     MenuView().tag(0)
                     ForEach(FeedModel.first.indices, id: \.self) { at in FeedView(model: .of(FeedModel.first[at])).tag(at + 1) }
@@ -94,24 +97,31 @@ struct Root: View {
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .navigationTitle(["Tawny", "Following", "Hot", "Favourites"][page])
                 .listOptions(page > 0 ? FeedModel.of(FeedModel.first[page - 1]) : nil)
-                .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .feed(let feed, let title): FeedPage(feed: feed, title: title)
-                    case .comic(let id): ComicPage(id: id)
-                    case .comics: ComicsView()
-                    case .post(let post): PostView(post: post)
-                    case .comments(let post): CommentsView(post: post)
-                    case .popular: PopularView()
-                    case .saved: SavedView()
-                    case .following: FollowingView()
-                    case .search: SearchView()
-                    case .library: LibraryView()
-                    case .settings: SettingsView()
-                    }
-                }
+                .navigationDestination(for: Route.self) { route in Page { screen(route) } }
             }
+            .environmentObject(navigator)
+            // Another account: nothing of the last one stays open.
+            .id(session.name)
             .overlay(alignment: .bottom) { Notice() }
+            .onChange(of: session.name) { navigator.path = [] }
         } else { SignInView() }
+    }
+
+    @ViewBuilder private func screen(_ route: Route) -> some View {
+        switch route {
+        case .feed(let feed, let title): FeedPage(feed: feed, title: title)
+        case .comic(let id): ComicPage(id: id)
+        case .comics: ComicsView()
+        case .post(let post): PostView(post: post)
+        case .comments(let post): CommentsView(post: post)
+        case .popular: PopularView()
+        case .saved: SavedView()
+        case .following: FollowingView()
+        case .search: SearchView()
+        case .library: LibraryView()
+        case .settings: SettingsView()
+        case .accounts: AccountsView()
+        }
     }
 }
 

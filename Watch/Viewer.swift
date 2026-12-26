@@ -50,7 +50,7 @@ struct Viewer: View {
         switch player.post.kind {
         case .video: if !isClosing { if player.listens { ListenPage(player: player) } else { VideoPage(player: player) } }
         case .gif:
-            if let url = Library.shared.file(for: player.post) ?? player.post.original.url { MovingPicture(url: url).ignoresSafeArea() }
+            if let url = Library.shared.file(for: player.post) ?? player.post.original.url { MovingPicture(url: url, small: player.post.small(webp: Pictures.readsWebp)).ignoresSafeArea() }
             next
         default:
             PhotoPage(post: player.post, isZoomed: $isZoomed)
@@ -113,17 +113,17 @@ private struct PhotoPage: View {
     /// As many points as the Watch's memory allows, for reading small text.
     private var fullPixels: Int {
         let width = Double(max(1, post.original.width)), height = Double(max(1, post.original.height))
-        return Int(max(width, height) * min(1, (8_000_000 / (width * height)).squareRoot()))
+        return Int(max(width, height) * min(1, (4_000_000 / (width * height)).squareRoot()))
     }
 
     private var url: URL? {
         if let saved = Library.shared.file(for: post) { return saved }
-        return isSharp ? post.original.url : post.sample?.url ?? post.original.url
+        return isSharp ? post.original.url : post.still(webp: Pictures.readsWebp) ?? post.original.url
     }
 
     var body: some View {
         GeometryReader { space in
-            RemotePicture(url: url, small: post.preview?.url, pixels: isSharp ? fullPixels : 1000, mode: .fit)
+            RemotePicture(url: url, small: post.small(webp: Pictures.readsWebp), pixels: isSharp ? fullPixels : 1000, mode: .fit)
                 .frame(width: space.size.width, height: space.size.height)
                 .scaleEffect(zoom)
                 .offset(offset)
@@ -139,7 +139,8 @@ private struct PhotoPage: View {
 
     private func zoom(at point: CGPoint, _ size: CGSize) {
         let old = zoom, new = old < 1.5 ? 2.5 : old < 4 ? 6 : 1
-        isSharp = true
+        // The version for screens is enough for the first step, when the original is a long wait.
+        if new > 4 || post.size <= 4_000_000 { isSharp = true }
         withAnimation(.easeOut(duration: 0.2)) {
             zoom = new
             // The tapped spot stays under the finger.
@@ -172,7 +173,7 @@ private struct VideoPage: View {
         ZStack {
             VideoPlayer(player: player.player).ignoresSafeArea()
             if player.loading {
-                RemotePicture(url: Library.shared.poster(for: player.post) ?? player.post.sample?.url ?? player.post.preview?.url, small: player.post.preview?.url, pixels: 700, mode: .fit)
+                RemotePicture(url: Library.shared.poster(for: player.post) ?? player.post.still(webp: Pictures.readsWebp), small: player.post.small(webp: Pictures.readsWebp), pixels: 700, mode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.black)
                     .ignoresSafeArea()

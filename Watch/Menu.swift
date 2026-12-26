@@ -3,11 +3,22 @@ import TawnyKit
 
 struct MenuView: View {
     @ObservedObject private var library = Library.shared
+    @ObservedObject private var session = Session.shared
 
     var body: some View {
         List {
+            NavigationLink(value: Route.accounts) {
+                HStack(spacing: 8) {
+                    Image(systemName: "person.crop.circle.fill").font(.title2).foregroundStyle(.tint)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(session.account?.name ?? session.name).lineLimit(1)
+                        if let count = session.account?.favorite_count { Text("\(count) favourites").font(.caption2).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+            .accessibilityIdentifier("account")
             item("Search", "magnifyingglass", .search)
-            item("Downloads", "arrow.down.circle", .library, library.entries.isEmpty ? nil : "\(library.alone.count + library.comics.count)")
+            item("Downloads", "arrow.down.circle", .library, library.isEmpty ? nil : "\(library.shelf.alone.count + library.shelf.comics.count)")
             item("Favourites", "heart", .feed(.favourites, "Favourites"))
             item("Comics", "book", .comics)
             item("Newest", "clock", .feed(.newest, "Newest"))
@@ -85,11 +96,10 @@ struct FollowingView: View {
 }
 
 struct SearchView: View {
-    @AppStorage("recentSearches") private var stored = ""
+    @State private var recent: [String] = []
     @State private var text = ""
     @State private var suggestions: [Suggestion] = []
 
-    private var recent: [String] { stored.split(separator: "\n").map(String.init) }
     /// Spoken words are most likely one tag.
     private var asTag: String { text.lowercased().split(separator: " ").joined(separator: "_") }
 
@@ -107,6 +117,7 @@ struct SearchView: View {
             }
         }
         .navigationTitle("Search")
+        .onAppear { recent = (Own.string("recentSearches", Session.shared.id) ?? "").split(separator: "\n").map(String.init) }
         .task(id: text) {
             suggestions = []
             suggestions = (try? await Session.shared.site.suggestions(for: asTag)) ?? []
@@ -123,7 +134,8 @@ struct SearchView: View {
         .simultaneousGesture(TapGesture().onEnded { remember(search) })
     }
 
-    private func remember(_ search: String) { stored = ([search] + recent.filter { $0 != search }).prefix(10).joined(separator: "\n") }
+    /// Not shown at once: the list would move while it is left.
+    private func remember(_ search: String) { Own.set("recentSearches", Session.shared.id, ([search] + recent.filter { $0 != search }).prefix(10).joined(separator: "\n")) }
 }
 
 struct LibraryView: View {
@@ -132,25 +144,26 @@ struct LibraryView: View {
 
     var body: some View {
         List {
-            if library.entries.isEmpty { Text("Tap the arrow on a post to save it on the Watch.").font(.footnote).foregroundStyle(.secondary) }
+            if library.isEmpty { Text("Tap the arrow on a post to save it on the Watch.").font(.footnote).foregroundStyle(.secondary) }
             if library.isWaitingForNetwork { Label("Waiting for a connection", systemImage: "wifi.slash").font(.footnote) }
             if let first = library.list.posts.first(where: \.hasSound) {
                 Button("Listen", systemImage: "headphones") { opened = Opened(post: first, list: library.list, listens: true) }.accessibilityIdentifier("library.listen")
             }
-            ForEach(library.comics) { comic in
+            ForEach(library.shelf.comics) { comic in
+                let broken = library.entries(comic.posts).filter { $0.problem != nil }.map(\.id)
                 NavigationLink(value: Route.comic(comic.id)) { row(comic) }
                     .swipeActions {
-                        Button("Remove", systemImage: "trash", role: .destructive) { library.remove(comic) }
-                        if comic.entries.contains(where: { $0.problem != nil }) { Button("Try Again", systemImage: "arrow.clockwise") { library.tryAgain(comic) } }
+                        Button("Remove", systemImage: "trash", role: .destructive) { library.remove(comic: comic.id) }
+                        if !broken.isEmpty { Button("Try Again", systemImage: "arrow.clockwise") { library.tryAgain(broken) } }
                     }
                     .accessibilityIdentifier("comic.\(comic.id)")
             }
-            ForEach(library.alone) { entry in
+            ForEach(library.entries(library.shelf.alone)) { entry in
                 Button { opened = Opened(post: entry.post, list: library.list) } label: { row(entry) }
-                    .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { library.remove(entry.post) } }
+                    .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { library.removeFromList([entry.id]) } }
                     .accessibilityIdentifier("saved.\(entry.id)")
             }
-            if !library.entries.isEmpty {
+            if !library.isEmpty {
                 Text("\(megabytes(library.bytes)) saved, \(megabytes(Library.free)) free").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)
             }
         }
@@ -164,15 +177,15 @@ struct LibraryView: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
-    private func row(_ comic: Library.Comic) -> some View {
-        let ready = comic.entries.filter { $0.stage != .media }.count, failed = comic.entries.contains { $0.problem != nil }
+    private func row(_ comic: Shelf.Comic) -> some View {
+        let pages = library.entries(comic.posts), ready = pages.filter { $0.stage != .media }.count, failed = pages.contains { $0.problem != nil }
         return HStack(spacing: 8) {
-            if let first = comic.posts.first { picture(first) }
+            if let first = pages.first { picture(first.post) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(comic.title).lineLimit(2)
-                Text(ready < comic.entries.count ? "\(ready) of \(comic.entries.count) pages" : "\(ready) pages · \(megabytes(comic.bytes))")
+                Text(ready < pages.count ? "\(ready) of \(pages.count) pages" : "\(ready) pages · \(megabytes(pages.reduce(0) { $0 + $1.bytes }))")
                     .font(.caption2).foregroundStyle(failed ? .orange : Color.secondary)
-                if ready < comic.entries.count, !failed { ProgressView(value: Double(ready), total: Double(comic.entries.count)).labelsHidden() }
+                if ready < pages.count, !failed { ProgressView(value: Double(ready), total: Double(pages.count)).labelsHidden() }
             }
         }
     }
@@ -203,6 +216,8 @@ struct SettingsView: View {
     @AppStorage(Prefs.atEnd) private var atEnd = "repeat"
     @AppStorage(Prefs.playsOn) private var playsOn = true
     @AppStorage(Prefs.originalSound) private var originalSound = true
+    @AppStorage(Prefs.cacheSize) private var cacheSize = 500_000_000
+    @State private var cached = Store.shared.bytes
     @ObservedObject private var session = Session.shared
     @State private var asksToSignOut = false
     @State private var logSent = false
@@ -225,12 +240,16 @@ struct SettingsView: View {
                 Toggle("Original sound", isOn: $originalSound)
             } header: { Text("Downloads") } footer: { Text("Always the best picture. The original sound needs a second, larger download.") }
             Section {
-                Button("Clear loaded pictures") { Pictures.shared.clear() }
+                Picker("Keep up to", selection: $cacheSize) { ForEach(Store.sizes, id: \.self) { Text(megabytes($0)).tag(Int($0)) } }
+                Button("Clear") { Pictures.shared.clear(); cached = 0 }.disabled(cached == 0)
+            } header: { Text("Loaded media") } footer: { Text("\(megabytes(cached)) of pictures, GIFs and videos you have looked at. What was not used for the longest time goes first.") }
+            .onChange(of: cacheSize) { Store.shared.makeRoom(); cached = Store.shared.bytes }
+            Section {
                 Button(logSent ? "Sent" : "Send playback log to iPhone") { Link.shared.send(log: Log.text); logSent = true }.disabled(logSent)
             } footer: { Text("The log has times and button presses, nothing about the posts.") }
             Section {
                 Button("Sign Out", role: .destructive) { asksToSignOut = true }
-            } footer: { Text("Signed in as \(session.name)") }
+            } footer: { Text(session.names.count > 1 ? "All accounts on this Watch" : "Signed in as \(session.name)") }
         }
         .navigationTitle("Settings")
         .confirmationDialog("Sign out on this Watch? Downloads stay.", isPresented: $asksToSignOut, titleVisibility: .visible) {

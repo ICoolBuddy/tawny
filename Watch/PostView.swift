@@ -62,7 +62,7 @@ struct PostView: View {
     @ViewBuilder private var download: some View {
         if let entry = library.entry(post) {
             if entry.problem != nil {
-                action("exclamationmark.arrow.circlepath", "Try the download again", .orange) { library.tryAgain(post) }
+                action("exclamationmark.arrow.circlepath", "Try the download again", .orange) { library.tryAgain([post.id]) }
             } else if entry.stage == .media {
                 action("ellipsis", "Loading, stop", .blue) { asksToRemove = true }
                     .overlay(alignment: .bottom) {

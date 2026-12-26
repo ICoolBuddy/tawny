@@ -19,6 +19,16 @@ final class Player: ObservableObject {
     @Published private(set) var volume = AVAudioSession.sharedInstance().outputVolume
     /// The saved file that is on: the library must not remove it now.
     private(set) static var file: URL?
+    static var files: Set<String> { file.map { [$0.lastPathComponent] } ?? [] }
+    /// A streamed file in the cache that is on: it has to stay there.
+    private var pinned: URL? {
+        didSet {
+            if let oldValue { Store.shared.unpin(oldValue) }
+            if let pinned { Store.shared.pin(pinned) }
+        }
+    }
+    private var streamed: (url: URL, bytes: Int)?
+    private var ahead = false
 
     private var open = false
     private var hasSound = false
@@ -80,6 +90,7 @@ final class Player: ObservableObject {
         observers = []
         volumeObserver = nil
         Self.file = nil
+        pinned = nil
         Log.add("closed")
     }
 
@@ -155,11 +166,18 @@ final class Player: ObservableObject {
         }
         let saved = Library.shared.file(for: post)
         Self.file = saved
-        guard let url = saved ?? post.stream(shortSide: listens ? 1 : UserDefaults.standard.integer(forKey: Prefs.streamSide))?.url else {
+        streamed = nil
+        ahead = false
+        let site = saved == nil ? version(of: post) : nil
+        // Seen before, or loaded ahead: from here, at once.
+        let kept = site?.url.flatMap { Store.shared.find($0) }
+        pinned = kept == nil ? nil : site?.url
+        guard let url = saved ?? kept ?? site?.url else {
             failed = "No video for the Watch"
             return
         }
-        Log.add(saved == nil ? "open, stream" : "open, saved")
+        if saved == nil, kept == nil, let site { streamed = (url, site.size) }
+        Log.add(saved != nil ? "open, saved" : kept != nil ? "open, cached" : "open, stream")
         let item = AVPlayerItem(url: url)
         if let place = Places.of(post) { item.seek(to: CMTime(seconds: place, preferredTimescale: 600), completionHandler: nil) }
         player.replaceCurrentItem(with: item)
@@ -172,6 +190,23 @@ final class Player: ObservableObject {
         hasSound = post.hasSound
         tick(every: 0.25)
         if hasSound { withSound() } else { player.play() }
+    }
+
+    private func version(of post: Post) -> Post.Video? { post.stream(shortSide: listens ? 1 : UserDefaults.standard.integer(forKey: Prefs.streamSide)) }
+
+    /// This one is here whole: the next video may come, so that it starts at once.
+    private func loadAhead() {
+        guard !ahead else { return }
+        ahead = true
+        guard let next = neighbour(1, videosOnly: true), Library.shared.file(for: next) == nil, let video = version(of: next), let url = video.url, video.size < 6_000_000 else { return }
+        Task { if await Loader.shared.link.isFast { _ = try? await Loader.shared.file(url, .later, .motion) } }
+    }
+
+    /// Looked at to the end: kept, so that it need not be streamed once more. The system's player does not give away what it has loaded, so this loads it a second time; only small ones.
+    private func keepStreamed() {
+        guard let now = streamed, now.bytes < 8_000_000 else { return }
+        streamed = nil
+        Task { if await !Loader.shared.link.isSaving { _ = try? await Loader.shared.file(now.url, .later, .motion) } }
     }
 
     /// Videos with sound play like music: through the long-form session, on with the wrist down.
@@ -376,6 +411,7 @@ final class Player: ObservableObject {
             Task { @MainActor in
                 guard let self, self.open, let item, item === self.player.currentItem else { return }
                 Places.forget(self.post)
+                self.keepStreamed()
                 if self.listens || UserDefaults.standard.string(forKey: Prefs.atEnd) == "next" { self.step(1, videosOnly: true) } else { self.replay() }
                 self.keepNamed()
             }
@@ -447,6 +483,7 @@ final class Player: ObservableObject {
         }
         // "Playing" is told a moment before the first frame is there.
         if loading, playing, now > (Places.of(post) ?? 0) + 0.15 || position > 1 { loading = false }
+        if !loading, length > 0, loaded >= length - 0.3 { loadAhead() }
         if hasSound { noticeSession() }
         if playing { joinIfPossible() }
         if !loading, player.timeControlStatus == .waitingToPlayAtSpecifiedRate {

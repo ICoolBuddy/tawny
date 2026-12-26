@@ -52,7 +52,7 @@ enum Demo {
             let page = value("page") ?? "1", number = Int(page) ?? 1, count = 24
             let first = page.hasPrefix("b") ? (Int(page.dropFirst()) ?? 0) - 1 : 200 - (number - 1) * count - (value("tags") == "order:hot" ? 2 : 0)
             answer = first < 100 ? [] : (0..<count).map { post(first - $0) }
-        case "/users/me.json": answer = ["id": 1, "name": "demo", "blacklisted_tags": ""] as [String: Any]
+        case "/users/me.json": answer = ["id": 1, "name": (request.value(forHTTPHeaderField: "Authorization")?.hasSuffix(Data("demo:demo".utf8).base64EncodedString()) ?? true) ? "demo" : "second_demo", "favorite_count": 128, "blacklisted_tags": ""] as [String: Any]
         case "/saved_searches.json": answer = [["id": 1, "name": "Landscapes", "query": "hills", "new_count": 3], ["id": 2, "name": "Evening", "query": "evening_sky", "new_count": 0]] as [[String: Any]]
         case "/tag_subscriptions.json": answer = [["id": 1, "tag_name": "north_hill"], ["id": 2, "tag_name": "red_fox"]] as [[String: Any]]
         case "/tags/autocomplete.json": answer = [["id": 1, "name": "red_fox", "post_count": 72295], ["id": 2, "name": "red_sky", "post_count": 1840]] as [[String: Any]]

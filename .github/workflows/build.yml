@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: build-${{ github.sha }}
+  group: build-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -126,16 +126,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: look, tests: "testTimelineAndPictures testNothingIsShownWithTheWristDown testSignedOut" }
+          - { part: look, tests: "testTimelineAndPictures testNothingIsShownWithTheWristDown testSignedOut testPullToRefresh" }
           - { part: play, tests: "testVideo testPostAndDownload" }
           - { part: menu, tests: "testOtherScreens testSaveAListAndListen" }
-          - { part: comic, tests: "testComic" }
+          - { part: comic, tests: "testComic testSwipeBack testAccounts" }
     steps:
       - uses: actions/download-artifact@v6
         with:
           name: watch-products
       - name: Start the simulator
-        timeout-minutes: 10
+        timeout-minutes: 14
         run: |
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           mkdir -p products out && tar -C products -xzf products.tgz

@@ -5,8 +5,14 @@ import TawnyKit
 @MainActor
 final class Comics: ObservableObject {
     static let shared = Comics()
-    private static let key = "comics"
-    @Published private(set) var marks: [Bookmark] = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Bookmark].self, from: $0) } ?? []
+    @Published private(set) var marks: [Bookmark] = []
+    private var account = ""
+
+    /// Everybody has their own.
+    func load(_ account: String) {
+        self.account = account
+        marks = Own.data("comics", account).flatMap { try? JSONDecoder().decode([Bookmark].self, from: $0) } ?? []
+    }
 
     func mark(_ id: Int) -> Bookmark? { marks.first { $0.id == id } }
 
@@ -16,7 +22,7 @@ final class Comics: ObservableObject {
 
     private func store(_ new: [Bookmark]) {
         marks = new
-        UserDefaults.standard.set(try? JSONEncoder().encode(new), forKey: Self.key)
+        if !account.isEmpty { Own.set("comics", account, try? JSONEncoder().encode(new)) }
     }
 }
 
@@ -80,7 +86,7 @@ struct ComicPage: View {
     }
 
     private var title: String { pool?.title ?? Library.shared.comic(id)?.title ?? Comics.shared.mark(id)?.title ?? "Comic" }
-    private var pages: Int { max(pool?.post_ids.count ?? Library.shared.comic(id)?.of ?? Comics.shared.mark(id)?.pages ?? 0, model.posts.count) }
+    private var pages: Int { max(pool?.post_ids.count ?? Library.shared.comic(id)?.posts.count ?? Comics.shared.mark(id)?.pages ?? 0, model.posts.count) }
 
     var body: some View {
         ScrollViewReader { reader in
@@ -147,8 +153,7 @@ struct ComicPage: View {
     private func loadAhead(of post: Post) {
         guard let at = model.posts.firstIndex(where: { $0.id == post.id }) else { return }
         if at + 6 > model.posts.count { Task { await model.more() } }
-        for next in model.posts.dropFirst(at + 1).prefix(2) where Library.shared.file(for: next) == nil {
-            if let url = Card.picture(of: next) { Task { _ = try? await Pictures.shared.file(url) } }
-        }
+        let next = model.posts.dropFirst(at + 1).prefix(3).filter { Library.shared.file(for: $0) == nil }.compactMap { $0.still(webp: Pictures.readsWebp) }
+        if !next.isEmpty { Task { await Loader.shared.plan(next.map { Want($0, .aheadLarge) }) } }
     }
 }

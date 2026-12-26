@@ -239,6 +239,55 @@ final class WatchTests: XCTestCase {
         shot("29 saved comic")
     }
 
+    /// From the middle of the screen, not only from its edge; a movement up and down stays scrolling.
+    func testSwipeBack() {
+        launch()
+        wait("card.200")
+        reach("open.199")
+        thing("open.199").tap()
+        wait("post")
+        sleep(1)
+        let screen = app.windows.firstMatch
+        func drag(_ x: Double, _ y: Double, _ toX: Double, _ toY: Double) {
+            screen.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).press(forDuration: 0.05, thenDragTo: screen.coordinate(withNormalizedOffset: CGVector(dx: toX, dy: toY)))
+        }
+        drag(0.5, 0.8, 0.55, 0.4)
+        sleep(1)
+        XCTAssertTrue(thing("post").exists, "scrolling went back")
+        drag(0.4, 0.5, 0.95, 0.52)
+        gone("post")
+        wait("feed")
+        shot("31 back in the list")
+    }
+
+    func testPullToRefresh() {
+        launch()
+        wait("card.200")
+        sleep(2)
+        let screen = app.windows.firstMatch, before = app.staticTexts["feed.refreshes"].firstMatch.label
+        screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).press(forDuration: 0.05, thenDragTo: screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        sleep(2)
+        XCTAssertNotEqual(app.staticTexts["feed.refreshes"].firstMatch.label, before, "pulling did not refresh")
+        wait("card.200")
+        shot("32 after a pull")
+    }
+
+    func testAccounts() {
+        launch("-TawnyDemoSecondAccount", "YES")
+        wait("card.200")
+        app.swipeRight()
+        wait("account")
+        thing("account").tap()
+        wait("account.second_demo")
+        sleep(1)
+        shot("33 accounts")
+        thing("account.second_demo").tap()
+        gone("account.second_demo")
+        wait("account")
+        XCTAssertTrue(app.staticTexts["second_demo"].firstMatch.waitForExistence(timeout: 10), "the other account is not on")
+        shot("34 the other account")
+    }
+
     func testNothingIsShownWithTheWristDown() {
         launch("-TawnyDemoDimmed", "YES")
         wait("cover")

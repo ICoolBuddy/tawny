@@ -1,73 +1,46 @@
-import CryptoKit
 import ImageIO
 import SwiftUI
 import TawnyKit
 
-/// Loads pictures, keeps the files for a while and draws them no larger than needed: the Watch has little memory.
+/// Draws pictures no larger than needed: the Watch has little memory.
 final class Pictures: @unchecked Sendable {
     static let shared = Pictures()
+    static let smallPixels = 300
 
     private let memory = NSCache<NSString, UIImage>()
-    private let folder = URL.cachesDirectory.appending(path: "Pictures", directoryHint: .isDirectory)
-    private let gate = Gate(4)
-    private let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpAdditionalHeaders = ["User-Agent": Site.agent]
-        configuration.timeoutIntervalForRequest = 25
-        configuration.urlCache = nil
-        return URLSession(configuration: configuration)
-    }()
+    /// Two at a time: each one takes memory while it is drawn.
+    private let gate = Gate(2)
 
-    private init() {
-        memory.totalCostLimit = 40_000_000
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        Task.detached(priority: .background) { self.trim(to: 200_000_000) }
-    }
+    private init() { memory.totalCostLimit = 40_000_000 }
 
-    func cached(_ url: URL, _ pixels: Int) -> UIImage? { memory.object(forKey: "\(pixels) \(url.absoluteString)" as NSString) }
+    private func key(_ url: URL, _ pixels: Int) -> NSString { "\(pixels) \(url.absoluteString)" as NSString }
+    func cached(_ url: URL, _ pixels: Int) -> UIImage? { memory.object(forKey: key(url, pixels)) }
 
-    func image(_ url: URL, _ pixels: Int) async throws -> UIImage {
+    func image(_ url: URL, _ pixels: Int, _ rank: Want.Rank = .shownLarge) async throws -> UIImage {
         if let ready = cached(url, pixels) { return ready }
-        let file = try await file(url)
-        let image = try await Task.detached(priority: .userInitiated) { try Self.draw(file, pixels) }.value
-        memory.setObject(image, forKey: "\(pixels) \(url.absoluteString)" as NSString, cost: Int(image.size.width * image.size.height) * 4)
-        return image
-    }
-
-    /// The untouched file, from the network when it is not here yet.
-    func file(_ url: URL) async throws -> URL {
-        if url.isFileURL { return url }
-        let name = SHA256.hash(data: Data(url.absoluteString.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
-        let file = folder.appending(path: name)
-        if FileManager.default.fileExists(atPath: file.path) { return file }
-        #if DEBUG
-        if Demo.isOn { try Demo.picture(url).write(to: file); return file }
-        #endif
+        let file = try await Loader.shared.file(url, rank)
         try await gate.enter()
         defer { Task { await gate.leave() } }
-        let (loaded, response) = try await session.download(from: url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        _ = try? FileManager.default.replaceItemAt(file, withItemAt: loaded)
-        return file
+        // Two views may have asked for the same one.
+        if let ready = cached(url, pixels) { return ready }
+        let image = try await Task.detached(priority: rank <= .shownLarge ? .userInitiated : .utility) { try Self.draw(file, pixels) }.value
+        // Whole originals for zooming are too large to be kept.
+        if pixels <= 1800 { memory.setObject(image, forKey: key(url, pixels), cost: Int(image.size.width * image.size.height) * 4) }
+        return image
     }
 
     func clear() {
         memory.removeAllObjects()
-        trim(to: 0)
+        Store.shared.clear()
     }
 
-    private func trim(to limit: Int) {
-        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
-        let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? []).map { url in
-            let values = try? url.resourceValues(forKeys: keys)
-            return (url: url, size: values?.fileSize ?? 0, date: values?.contentModificationDate ?? .distantPast)
-        }
-        var total = files.reduce(0) { $0 + $1.size }
-        for file in files.sorted(by: { $0.date < $1.date }) where total > limit {
-            try? FileManager.default.removeItem(at: file.url)
-            total -= file.size
-        }
-    }
+    /// The site has every picture in a form that is 40 % smaller. Whether this Watch reads it is tried once, with a picture like the site's: no document says so.
+    static let readsWebp: Bool = {
+        guard (CGImageSourceCopyTypeIdentifiers() as? [String])?.contains("org.webmproject.webp") == true, let data = Data(base64Encoded: probe),
+              let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return false }
+        return image.width == 8 && image.height == 8
+    }()
+    private static let probe = "UklGRpAAAABXRUJQVlA4WAoAAAAQAAAABwAABwAAQUxQSCsAAAABPyAQSPxhT2GNiIgRDAgh2UoKKaSQQgoppJC/xV5E/2NgVgu7OtXFqz4AAFZQOCA+AAAAcAIAnQEqCAAIAAKAQiWoAnRrgP4Bcf4HoAragAD3zD9S2OAgMd8/Lm77sV//pNnz2/cuMl/ZlKqv0VbsAAA="
 
     private static func draw(_ file: URL, _ pixels: Int) throws -> UIImage {
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
@@ -79,7 +52,7 @@ final class Pictures: @unchecked Sendable {
 }
 
 /// Lets only a few in at a time.
-private actor Gate {
+actor Gate {
     private var free: Int
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
@@ -94,20 +67,23 @@ private actor Gate {
     func leave() { if waiting.isEmpty { free += 1 } else { waiting.removeFirst().resume() } }
 }
 
-/// A picture from the site: the small one first, then the one asked for.
+/// A picture from the site: whatever is here at once, the small one next, then the one asked for.
 struct RemotePicture: View {
     let url: URL?
     var small: URL?
     let pixels: Int
     var mode: ContentMode = .fill
     @State private var shown: UIImage?
+    @State private var isSharp = false
     @State private var failed = false
     @State private var attempt = 0
 
+    private var ready: UIImage? { url.flatMap { Pictures.shared.cached($0, pixels) } ?? shown ?? small.flatMap { Pictures.shared.cached($0, Pictures.smallPixels) } }
+
     var body: some View {
         ZStack {
-            if let image = shown ?? url.flatMap({ Pictures.shared.cached($0, pixels) }) {
-                Image(uiImage: image).resizable().aspectRatio(contentMode: mode)
+            if let image = ready {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: mode).transition(.opacity)
             } else if failed {
                 Image(systemName: "arrow.clockwise").foregroundStyle(.secondary)
             }
@@ -119,32 +95,54 @@ struct RemotePicture: View {
 
     private func load() async {
         guard let url else { return }
-        if let ready = Pictures.shared.cached(url, pixels) { shown = ready; return }
-        if shown == nil, let small, let first = try? await Pictures.shared.image(small, 300), !Task.isCancelled { shown = first }
+        isSharp = false
+        if let ready = Pictures.shared.cached(url, pixels) { shown = ready; isSharp = true; return }
+        // Both at once: the large one must not wait for the small one's way there and back.
+        async let first: Void = showSmall()
         do {
             let image = try await Pictures.shared.image(url, pixels)
-            if !Task.isCancelled { shown = image }
-        } catch { if !Task.isCancelled, shown == nil { failed = true } }
+            guard !Task.isCancelled else { return }
+            isSharp = true
+            withAnimation(.easeOut(duration: 0.2)) { shown = image }
+        } catch { if !Task.isCancelled { failed = true } }
+        await first
+    }
+
+    private func showSmall() async {
+        guard let small, small != url, let image = try? await Pictures.shared.image(small, Pictures.smallPixels, .shownSmall), !Task.isCancelled, !isSharp else { return }
+        withAnimation(.easeOut(duration: 0.15)) { shown = image }
     }
 }
 
-/// A GIF, frame by frame.
+/// A GIF, frame by frame. Until it is here its still picture is shown.
 struct MovingPicture: View {
     let url: URL
+    var small: URL?
     @State private var frame: CGImage?
+    @State private var failed = false
+    @State private var attempt = 0
 
     var body: some View {
-        ZStack { if let frame { Image(decorative: frame, scale: 1).resizable().aspectRatio(contentMode: .fit) } }
-            .task(id: url) {
-                guard let file = try? await Pictures.shared.file(url) else { return }
-                let running = Running()
-                await withTaskCancellationHandler {
-                    CGAnimateImageAtURLWithBlock(file as CFURL, nil) { _, image, stop in
-                        if running.isOver { stop.pointee = true } else { frame = image }
-                    }
-                    while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
-                } onCancel: { running.isOver = true }
+        ZStack {
+            if let frame { Image(decorative: frame, scale: 1).resizable().aspectRatio(contentMode: .fit) } else {
+                RemotePicture(url: small, pixels: Pictures.smallPixels, mode: .fit)
+                if failed { Button("Try Again", systemImage: "arrow.clockwise") { failed = false; attempt += 1 }.fixedSize() } else {
+                    LoadingLine().frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 12)
+                }
             }
+        }
+        .task(id: "\(url.absoluteString) \(attempt)") {
+            guard let file = try? await Loader.shared.file(url, .shownLarge, .motion) else { if !Task.isCancelled { failed = true }; return }
+            Store.shared.pin(url)
+            defer { Store.shared.unpin(url) }
+            let running = Running()
+            await withTaskCancellationHandler {
+                CGAnimateImageAtURLWithBlock(file as CFURL, nil) { _, image, stop in
+                    if running.isOver { stop.pointee = true } else { frame = image }
+                }
+                while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
+            } onCancel: { running.isOver = true }
+        }
     }
 
     private final class Running: @unchecked Sendable { var isOver = false }
