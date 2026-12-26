@@ -69,12 +69,6 @@ struct LibraryView: View {
         }
         // What is not shown is not chosen: nobody shall remove what cannot be seen.
         .onChange(of: kind) { picking?.keep(only: Set(self.entries.map(\.id))) }
-        .confirmationDialog(question, isPresented: $asks, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
-                library.remove(chosen.map(\.post))
-                withAnimation(.snappy) { picking = nil }
-            }
-        }
     }
 
     // MARK: Choosing
@@ -115,6 +109,13 @@ struct LibraryView: View {
             .foregroundStyle(picking.ids.isEmpty ? Color.wordsThird : .down).frame(maxWidth: .infinity, minHeight: 58).pane(.all, corner: 26)
         }
         .buttonStyle(.safe).disabled(picking.ids.isEmpty).padding(.horizontal, 8).padding(.bottom, 6).accessibilityIdentifier("library.remove")
+        // Here, so that it opens beside the button.
+        .confirmationDialog(question, isPresented: $asks, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) {
+                library.remove(chosen.map(\.post))
+                withAnimation(.snappy) { picking = nil }
+            }
+        }
     }
 
     // MARK: Parts
