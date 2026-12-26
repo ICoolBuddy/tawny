@@ -27,6 +27,8 @@ struct WatchApp: App {
                     Library.shared.order()
                     Store.shared.write()
                     Log.keep()
+                // The wrist goes down: what is asked of the system now goes on at once, a moment later it would wait.
+                case .inactive: Library.shared.order()
                 default: break
                 }
             }

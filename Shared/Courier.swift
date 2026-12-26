@@ -98,6 +98,11 @@ final class Courier: NSObject, URLSessionDownloadDelegate {
         return all.filter { $0.piece.total == total }.map { ($0.piece, $0.task.countOfBytesReceived) }
     }
 
+    /// Where the system's pieces of the file begin, arrived or on their way.
+    func begun(_ file: String, total: Int64) async -> [Int64] {
+        (Self.pieces() + (await running()).map(\.piece)).filter { $0.file == file && $0.total == total }.map(\.offset)
+    }
+
     /// `id` is the number every file name of a post begins with.
     func cancel(_ id: String) {
         Task { for (task, piece) in await running() where piece.file.hasPrefix(id + "-") { task.cancel() } }

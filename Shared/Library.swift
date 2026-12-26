@@ -33,6 +33,9 @@ final class Library: ObservableObject {
     /// Its files are between two names at times.
     private var busy: Int?
     private var meter = LoadMeter()
+    private var steps = Steps()
+    /// The server did not want several at once: for some minutes one after the other.
+    private var refused = Date.distantPast
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpAdditionalHeaders = ["User-Agent": Site.agent]
@@ -335,6 +338,7 @@ final class Library: ObservableObject {
         var total = expected, isSure = false
         // Begun anew, not gone on with: the bar of the same file from before does not count.
         if progress[id] == nil { meter.restart() }
+        var own: Int64 = 0, spent = 0.0
         while true {
             guard shelf.items[id] != nil else { return part }
             let done = Self.size(part)
@@ -353,30 +357,44 @@ final class Library: ObservableObject {
             }
             // The repackaged copy needs its place, too.
             if Self.free < max(0, total - done) * 2 + 300_000_000 { throw Trouble.full }
-            var request = URLRequest(url: url)
-            request.setValue("bytes=\(done)-\(done + 2_097_151)", forHTTPHeaderField: "Range")
-            let (data, response) = try await session.data(for: request)
+            // Someone looks at it: several pieces at once. In the background the system does the most of it.
+            let lanes = Courier.shared.isAway || Date().timeIntervalSince(refused) < 300 ? 1 : 3
+            let ranges = steps.next(done: done, total: total, count: lanes, taken: await Courier.shared.begun(name, total: total)), session = session, began = Date()
+            let round = await Round.ask(ranges) { range in
+                var request = URLRequest(url: url)
+                request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
+                let (data, response) = try await session.data(for: request)
+                let answer = response as? HTTPURLResponse
+                return Round.Answer(status: answer?.statusCode ?? 0, range: ContentRange(answer?.value(forHTTPHeaderField: "Content-Range")), data: data)
+            }
             guard shelf.items[id] != nil else { return part }
-            let answer = response as? HTTPURLResponse
-            switch answer?.statusCode {
-            case 206:
-                guard let range = ContentRange(answer?.value(forHTTPHeaderField: "Content-Range")), range.start == done, range.count == data.count else { throw URLError(.badServerResponse) }
-                total = range.total
-                isSure = true
-                try Self.append(data, to: part)
-            case 200:
+            if round.isCrowded { refused = Date(); Log.add("app: refused, one at a time now") }
+            if round.hasBreak { steps.broke() }
+            switch round.end {
+            case .more: break
+            case .whole(let data):
                 try data.write(to: part, options: .atomic)
                 return part
-            case 416:
+            case .tooFar:
                 // More is here than the file has: begin again, once.
                 if isSure { throw Trouble.gone }
                 isSure = true
                 total = 0
                 meter.restart()
                 try Data().write(to: part)
-            case 403, 404, 410: throw Trouble.gone
-            default: throw URLError(.badServerResponse)
+                continue
+            case .gone: throw Trouble.gone
+            case .refused: throw URLError(.badServerResponse)
+            case .broken(let error): throw error
             }
+            for data in round.pieces { try Self.append(data, to: part) }
+            if let its = round.total { total = its; isSure = true }
+            let here = done + round.bytes
+            // The rest of a file says nothing about the connection.
+            if here < total, !round.hasBreak { steps.loaded(round.bytes, in: Date().timeIntervalSince(began), count: ranges.count) }
+            own += round.bytes
+            spent += Date().timeIntervalSince(began)
+            if here == total, own > 1_000_000 { Log.add("app: \(own / 1_000_000) MB in \(Int(spent.rounded())) s") }
         }
     }
 
@@ -401,17 +419,17 @@ final class Library: ObservableObject {
         #endif
         var room = Self.free - 300_000_000, jobs: [Courier.Job] = []
         // Hundreds of tasks at once help nobody; the next ones follow with every finished file.
-        for entry in shelf.waiting.prefix(20) {
-            var stages = [entry.stage]
-            // The file with the better sound comes after the video, perhaps when nobody looks any more.
-            if entry.stage == .media, entry.post.needsOriginal(forSound: Prefs.isOn(Prefs.originalSound)) { stages.append(.sound) }
-            for stage in stages {
-                guard let source = Self.source(of: entry.post, stage), !source.url.isFileURL, source.size > 0, Store.shared.find(source.url) == nil else { continue }
-                let done = Self.size(Courier.folder.appending(path: "part-\(source.name)"))
-                room -= (source.size - done) * 2
-                guard room > 0 else { return Courier.shared.order(jobs) }
-                if done < source.size { jobs.append(Courier.Job(file: source.name, url: source.url, done: done, total: source.size)) }
-            }
+        // The files with the better sound come after all the videos, perhaps when nobody looks any more.
+        let next = shelf.waiting.prefix(20), first = next.first?.id
+        let sounds = next.filter { entry in entry.stage == .media && entry.post.needsOriginal(forSound: Prefs.isOn(Prefs.originalSound)) }
+        for (entry, stage) in next.map({ ($0, $0.stage) }) + sounds.map({ ($0, Entry.Stage.sound) }) {
+            // On the screen the app loads this one itself, faster than the system does for it.
+            if !Courier.shared.isAway, entry.id == first, stage == entry.stage { continue }
+            guard let source = Self.source(of: entry.post, stage), !source.url.isFileURL, source.size > 0, Store.shared.find(source.url) == nil else { continue }
+            let done = Self.size(Courier.folder.appending(path: "part-\(source.name)"))
+            room -= (source.size - done) * 2
+            guard room > 0 else { break }
+            if done < source.size { jobs.append(Courier.Job(file: source.name, url: source.url, done: done, total: source.size)) }
         }
         Courier.shared.order(jobs)
     }
