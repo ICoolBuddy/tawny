@@ -118,23 +118,55 @@ final class PhoneTests: XCTestCase {
         thing("video.rotate").tap()
         says("video.rotate", "Wide view")
         sleep(1)
-        // Closing leaves the small player above the tabs; it opens the video again.
+        // Closed: the video is over, nothing goes on above the tabs.
         thing("viewer.close").tap()
         gone("viewer")
-        wait("mini.player")
-        sleep(1)
-        shot("144 small player")
-        thing("mini.toggle").tap()
-        says("mini.toggle", "Play")
-        thing("mini.player").tap()
+        sleep(2)
+        XCTAssertFalse(thing("mini.player").exists, "it goes on behind the list")
+        shot("144 the list again")
+    }
+
+    func testControlsVanish() {
+        launch("-TawnyDemoVanish", "YES")
+        wait("card.200")
+        thing("card.200").tap()
         wait("viewer")
-        says("video.toggle", "Play")
-        sleep(1)
-        shot("145 video again")
-        // Paused: closing takes the small player with it.
-        thing("viewer.close").tap()
-        gone("viewer")
-        gone("mini.player")
+        sleep(5)
+        XCTAssertTrue(thing("viewer.close").exists, "a picture keeps its buttons")
+        app.swipeLeft()
+        wait("video.199")
+        gone("viewer.close")
+        gone("video.toggle")
+        shot("146 the controls have gone")
+        thing("video.199").tap()
+        wait("viewer.close", 5)
+        gone("viewer.close")
+        // The next post begins with them.
+        app.swipeRight()
+        wait("viewer.close", 5)
+    }
+
+    func testFollowing() {
+        // The site takes nine seconds for every change here.
+        launch("-TawnyDemoSlowWrites", "YES")
+        wait("open.200")
+        thing("open.200").tap()
+        wait("post")
+        let bell = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'bell.'")).firstMatch
+        XCTAssertTrue(bell.waitForExistence(timeout: 10), "no bell")
+        for _ in 0..<10 where !bell.isEnabled { sleep(1) }
+        let before = bell.label, start = Date()
+        bell.tap()
+        for _ in 0..<30 where bell.label == before { usleep(200_000) }
+        XCTAssertNotEqual(bell.label, before, "the bell waits for the site")
+        XCTAssertLessThan(Date().timeIntervalSince(start), 7, "the bell waits for the site")
+        // At once back again, while the first change is still on its way: no error.
+        bell.tap()
+        for _ in 0..<30 where bell.label != before { usleep(200_000) }
+        XCTAssertEqual(bell.label, before)
+        sleep(12)
+        XCTAssertEqual(bell.label, before, "it did not stay")
+        shot("115 followed and stopped")
     }
 
     func testListen() {
@@ -180,6 +212,15 @@ final class PhoneTests: XCTestCase {
         wait("saved.198")
         sleep(2)
         shot("161 library")
+        tab("Home")
+        reach("save.199")
+        let saved = thing("save.199")
+        for _ in 0..<20 where saved.label != "Saved" { sleep(1) }
+        saved.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'the original'")).firstMatch.waitForExistence(timeout: 5), "not the original")
+        shot("164 the original")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        tab("Library")
         thing("library.choose").tap()
         wait("library.remove")
         XCTAssertFalse(thing("library.remove").isEnabled, "nothing is chosen yet")

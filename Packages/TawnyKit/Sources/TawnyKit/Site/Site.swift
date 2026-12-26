@@ -201,7 +201,30 @@ public struct Site: Sendable {
         _ = try await value == 0 ? send("DELETE", path) : send("POST", path, query: [("score", "\(value)"), ("no_unvote", "true")])
     }
 
-    public func subscribe(to tag: String) async throws { _ = try await send("POST", "/tag_subscriptions.json", [("tag_name", tag)]) }
+    /// The followed tags, each with the number it is removed by.
+    public func followed() async throws -> [String: Int] {
+        Dictionary(try await subscriptions().compactMap { entry in entry.tag_name.map { ($0, entry.id) } }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Follows a tag or stops it, and gives back what is followed afterwards. `known` is what the app knew before.
+    public func follow(_ tag: String, _ on: Bool, known: [String: Int]) async throws -> [String: Int] {
+        var known = known
+        if on {
+            // The site answers "200" also when it did not do it, and says why.
+            struct Answer: Decodable { struct Skipped: Decodable { var reason: String? }; var added: [Subscription]?, skipped: [Skipped]? }
+            let data = try await send("POST", "/tag_subscriptions.json", [("tag_name", tag)]), answer = try? JSONDecoder().decode(Answer.self, from: data)
+            if let new = answer?.added?.first { known[tag] = new.id; return known }
+            if let reason = answer?.skipped?.first?.reason, reason != "already subscribed" { throw SiteError.refused("Not followed: \(reason).") }
+            return try await followed()
+        }
+        if let id = known[tag] {
+            do { try await unsubscribe(id); known[tag] = nil; return known } catch SiteError.notFound {}
+        }
+        // Stopped already, or stopped and followed again on another device: then it has another number.
+        known = try await followed()
+        if let id = known[tag] { try await unsubscribe(id); known[tag] = nil }
+        return known
+    }
     /// With new posts counted, as long as the account has room for that (50 of its 250).
     public func save(search: String) async throws -> SavedSearch {
         func ask(_ counts: Bool) async throws -> SavedSearch {

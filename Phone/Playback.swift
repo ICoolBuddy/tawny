@@ -44,6 +44,15 @@ final class Playback: ObservableObject {
     private var broken = 0
     @Published var isMuted = false { didSet { player.isMuted = isMuted; nowPlaying() } }
 
+    /// The large view is open, or the small window of the system: only then a video goes on that is not just listened to.
+    private(set) var isShown = false
+    var isInWindow: Bool { picture?.isPictureInPictureActive ?? false }
+    /// Rises when the small window asks for the app again.
+    @Published private(set) var returns = 0
+    /// A finger is on the timeline.
+    @Published var isScrubbing = false
+    private lazy var window = Window(self)
+
     /// The list the video came from: the next and previous videos of it, and back to the large view.
     private(set) var list: FeedModel?
     private var clock: Any?
@@ -153,7 +162,16 @@ final class Playback: ObservableObject {
     /// Swiped away from in the large view: it stops and leaves nothing behind.
     func leave(_ post: Post) { if self.post?.id == post.id { stop() } }
 
-    /// Also when the large view closes on a paused video; a playing one goes on in the small player.
+    func shown() { isShown = true }
+    /// The large view has closed. What goes on without it: only sound that was asked for, and the small window.
+    func closed() {
+        isShown = false
+        isScrubbing = false
+        if post != nil, !listens, !isInWindow { stop() }
+    }
+    fileprivate func windowClosed() { if !isShown, !listens, post != nil { stop() } }
+    fileprivate func windowReturns() { if !isShown { returns += 1 } }
+
     func stop() {
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -341,6 +359,7 @@ final class Playback: ObservableObject {
     func attach(_ layer: AVPlayerLayer) {
         if picture?.playerLayer !== layer, AVPictureInPictureController.isPictureInPictureSupported() {
             picture = AVPictureInPictureController(playerLayer: layer)
+            picture?.delegate = window
         }
         canPiP = picture != nil
     }
@@ -458,6 +477,25 @@ final class Playback: ObservableObject {
                 if Task.isCancelled { return }
                 nowPlaying()
             }
+        }
+    }
+}
+
+/// Hears when the system's small window closes.
+private final class Window: NSObject, AVPictureInPictureControllerDelegate {
+    private weak var play: Playback?
+    init(_ play: Playback) { self.play = play }
+
+    func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+        Task { @MainActor in self.play?.windowClosed() }
+    }
+
+    func pictureInPictureController(_ controller: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler done: @escaping @Sendable (Bool) -> Void) {
+        Task { @MainActor in
+            self.play?.windowReturns()
+            // The large view needs a moment to open; until then the video must not be taken for left.
+            try? await Task.sleep(for: .milliseconds(350))
+            done(true)
         }
     }
 }

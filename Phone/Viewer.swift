@@ -38,6 +38,11 @@ struct Viewer: View {
     @ObservedObject private var play = Playback.shared
     @State private var at: Int?
     @State private var isBare = false
+    /// The controls went by themselves, not by a tap: the next post begins with them again.
+    @State private var wentAlone = false
+    @State private var touches = 0
+    @State private var hasMenu = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var speaks
     @State private var isZoomed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var height
@@ -59,7 +64,7 @@ struct Viewer: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(list.posts) { post in
-                        ViewerPage(post: post, isOn: post.id == at, isZoomed: $isZoomed, list: list) { withAnimation(.easeOut(duration: 0.2)) { isBare.toggle() } }.containerRelativeFrame([.horizontal, .vertical])
+                        ViewerPage(post: post, isOn: post.id == at, isZoomed: $isZoomed, list: list) { hasMenu = false; wentAlone = false; withAnimation(.easeOut(duration: 0.2)) { isBare.toggle() } }.containerRelativeFrame([.horizontal, .vertical])
                     }
                 }
                 .scrollTargetLayout()
@@ -69,12 +74,18 @@ struct Viewer: View {
             // On the list only: around everything it would replace the names of the buttons.
             .accessibilityIdentifier("viewer")
         }
-        .overlay(alignment: .top) { if !isBare { top } }
-        .overlay(alignment: .bottom) { if !isBare { bottom } }
+        // Only out of sight: a menu that is open must not lose the button it belongs to.
+        .overlay(alignment: .top) { top.simultaneousGesture(TapGesture().onEnded { touches += 1 }).opacity(isBare ? 0 : 1).allowsHitTesting(!isBare).accessibilityHidden(isBare) }
+        .overlay(alignment: .bottom) { bottom.simultaneousGesture(TapGesture().onEnded { touches += 1 }).opacity(isBare ? 0 : 1).allowsHitTesting(!isBare).accessibilityHidden(isBare) }
+        .task(id: Calm(post: post.id, isBare: isBare, goes: play.isPlaying && !play.isLoading, touches: touches, waits: play.isScrubbing || hasMenu)) { await vanish() }
         .statusBarHidden(isBare)
         .persistentSystemOverlays(isBare ? .hidden : .automatic)
-        .onAppear { orient() }
-        .onChange(of: post.id) { _, _ in orient() }
+        .onAppear { play.shown(); orient() }
+        .onChange(of: post.id) { _, _ in
+            orient()
+            hasMenu = false
+            if wentAlone { wentAlone = false; withAnimation(.easeOut(duration: 0.2)) { isBare = false } }
+        }
         .onChange(of: at) { _, now in
             guard let now, let place = list.posts.firstIndex(where: { $0.id == now }) else { return }
             list.lastOpened = now
@@ -88,6 +99,22 @@ struct Viewer: View {
             withAnimation(.snappy) { at = now }
         }
         .onDisappear { closed() }
+    }
+
+    /// Anything in here that changes starts the time anew.
+    private struct Calm: Equatable { let post: Int, isBare: Bool, goes: Bool, touches: Int, waits: Bool }
+
+    /// While a video plays and nobody touches anything, its controls go after three seconds. A tap brings them back.
+    private func vanish() async {
+        guard post.kind == .video, !isBare, play.isPlaying, !play.isLoading, play.failed == nil, !play.isScrubbing, !hasMenu, !speaks else { return }
+        #if DEBUG
+        // The tests are slower than that; one of them asks for it.
+        if Demo.isOn, !UserDefaults.standard.bool(forKey: "TawnyDemoVanish") { return }
+        #endif
+        try? await Task.sleep(for: .seconds(3))
+        guard !Task.isCancelled else { return }
+        wentAlone = true
+        withAnimation(.easeOut(duration: 0.35)) { isBare = true }
     }
 
     /// Above the bar: in the wide view the controls stay down with the thumbs instead of the bar of the post.
@@ -125,7 +152,7 @@ struct Viewer: View {
             }
             Menu {
                 if Playback.canListen(to: post) { Button("Sound only", systemImage: "headphones") { play.listen(to: list, first: post); Door.shared.waits = true; dismiss() } }
-                PostMenu(post: post)
+                PostMenu(post: post).onAppear { hasMenu = true }.onDisappear { hasMenu = false; touches += 1 }
             } label: { round("ellipsis") }.accessibilityLabel("More").accessibilityIdentifier("viewer.more")
         }
         .buttonStyle(.plain)
@@ -140,9 +167,9 @@ struct Viewer: View {
         else if Orientation.allowed != .portrait { Orientation.turn(.portrait) }
     }
 
-    /// A paused video leaves nothing behind when the large view closes; a playing one goes on above the tabs.
+    /// The video stops with its picture. Sound without a picture is what "Sound only" is for.
     private func closed() {
-        if post.kind == .video, let playing = play.post, playing.id == post.id, !play.isPlaying { play.stop() }
+        play.closed()
         if Orientation.allowed != .portrait { Orientation.turn(.portrait) }
     }
 }

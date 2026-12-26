@@ -75,9 +75,11 @@ struct Timeline: View {
                 .contentShape(Rectangle())
                 .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { value in
                     drag = Double(min(1, max(0, value.location.x / width)))
+                    if !play.isScrubbing { play.isScrubbing = true }
                 }.onEnded { _ in
                     if let target = drag { play.seek(to: target * time.length) }
                     drag = nil
+                    play.isScrubbing = false
                 })
             }
             .frame(width: width, height: space.size.height)

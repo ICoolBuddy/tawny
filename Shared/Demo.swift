@@ -39,7 +39,7 @@ enum Demo {
 
     static let transport: Site.Transport = { request in
         // Slow enough to see what stands there meanwhile.
-        try await Task.sleep(for: .milliseconds(UserDefaults.standard.bool(forKey: "TawnyDemoSlow") ? 9000 : 200))
+        try await Task.sleep(for: .milliseconds(UserDefaults.standard.bool(forKey: "TawnyDemoSlow") || (request.httpMethod != "GET" && UserDefaults.standard.bool(forKey: "TawnyDemoSlowWrites")) ? 9000 : 200))
         let parts = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
         func value(_ name: String) -> String? { parts?.queryItems?.first { $0.name == name }?.value }
         let answer: Any

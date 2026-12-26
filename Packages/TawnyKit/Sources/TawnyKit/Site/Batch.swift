@@ -4,6 +4,12 @@ extension Post {
     /// There is a file the Watch can keep and show.
     public var canBeSaved: Bool { isAvailable && (kind != .video || mp4s.contains { $0.url != nil }) }
 
+    /// A WebM whose picture the iPhone can show without converting it. VP8 it cannot.
+    public var hasPlayableOriginal: Bool {
+        guard ext == "webm", original.url != nil, let codec = originalVideo?.codec.lowercased() else { return false }
+        return ["vp9", "vp09", "av1", "av01"].contains { codec.hasPrefix($0) }
+    }
+
     /// The original has to be loaded as well, for its sound alone.
     public func needsOriginal(forSound wanted: Bool) -> Bool { wanted && ext == "webm" && hasSound && original.url != nil }
 }

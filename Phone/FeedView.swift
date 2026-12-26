@@ -238,7 +238,7 @@ struct SavePane: View {
         }
         .buttonStyle(.safe)
         .accessibilityIdentifier("save.\(post.id)")
-        .confirmationDialog(library.entry(post)?.stage == .media ? "Stop loading this?" : "\(megabytes(library.entry(post)?.bytes ?? 0)) on the iPhone", isPresented: $asks, titleVisibility: .visible) {
+        .confirmationDialog(library.entry(post)?.stage == .media ? "Stop loading this?" : "\(megabytes(library.entry(post)?.bytes ?? 0)) on the iPhone\(post.kind != .video ? "" : library.entry(post)?.isOriginal == true ? ", the original" : ", the site's copy")", isPresented: $asks, titleVisibility: .visible) {
             Button(library.entry(post)?.stage == .media ? "Stop" : "Remove", role: .destructive) { library.remove(post) }
         }
     }

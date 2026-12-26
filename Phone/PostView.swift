@@ -58,7 +58,7 @@ struct PostView: View {
         .task { await load() }
         .confirmationDialog(held.map(readable) ?? "", isPresented: Binding { held != nil } set: { if !$0 { held = nil } }, titleVisibility: .visible) {
             if let held {
-                if session.follows != nil { Button(session.follows?[held] != nil ? "Stop following" : "Follow") { Task { await session.toggleFollow(held) } } }
+                if session.follows != nil { Button(session.isFollowed(held) ? "Stop following" : "Follow") { session.toggleFollow(held) } }
                 Button("Hide on this iPhone", role: .destructive) { session.hide(held) }
             }
         }
@@ -77,7 +77,7 @@ struct PostView: View {
     }
 
     private func artist(_ name: String) -> some View {
-        let follows = session.follows?[name] != nil
+        let follows = session.isFollowed(name)
         return HStack(spacing: 3) {
             NavigationLink(value: Route.feed(.search(name), readable(name))) {
                 HStack(spacing: 12) {
@@ -92,10 +92,10 @@ struct PostView: View {
                 .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 62).pane(.left, tint.left)
             }
             .accessibilityIdentifier("artist.\(name)")
-            Button { Task { await session.toggleFollow(name) } } label: {
+            Button { session.toggleFollow(name) } label: {
                 PaneLabel(image: follows ? "bell.fill" : "bell", text: follows ? "Following" : "Follow", color: follows ? .amber : .words, second: .words.opacity(0.74), height: 62).frame(width: 84).pane(.right, tint.right)
             }
-            .disabled(session.follows == nil)
+            .disabled(session.follows == nil).accessibilityIdentifier("bell.\(name)")
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -124,7 +124,7 @@ struct PostView: View {
                     ForEach(few ? Array(all.prefix(24)) : all, id: \.self) { tag in
                         NavigationLink(value: Route.feed(.search(tag), readable(tag))) { TagChip(name: tag, kind: kind) }
                             .contextMenu {
-                                if session.follows != nil { Button(session.follows?[tag] != nil ? "Stop following" : "Follow", systemImage: "bell") { Task { await session.toggleFollow(tag) } } }
+                                if session.follows != nil { Button(session.isFollowed(tag) ? "Stop following" : "Follow", systemImage: "bell") { session.toggleFollow(tag) } }
                                 Button("Hide on this iPhone", systemImage: "eye.slash", role: .destructive) { session.hide(tag) }
                             }
                     }

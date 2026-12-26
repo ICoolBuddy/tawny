@@ -23,9 +23,16 @@ final class Session: ObservableObject {
     @Published private(set) var account: Account?
     @Published private(set) var blacklist = Blacklist("")
     /// Followed tags, with the numbers needed to stop following.
-    @Published private(set) var follows: [String: Int]?
+    @Published private(set) var follows: [String: Int]? { didSet { if let follows, !id.isEmpty { Own.set("follows", id, try? JSONEncoder().encode(follows)) } } }
+    /// Read from the site since the start, not only remembered.
+    private var followsAreFresh = false
+    private var followTaps = 0
     /// The searches kept on the site, with their numbers.
     @Published private(set) var searches: [String: Int]?
+    /// What was tapped and is on its way to the site.
+    @Published private var followWishes: [String: Wish<Bool>] = [:]
+    @Published private var saveWishes: [String: Wish<Bool>] = [:]
+    private var lastWrite: Task<Void, Never>?
     @Published var notice: String?
     /// Signed out here by hand: then the logins are not fetched from the iPhone again by themselves.
     @Published var staysOut = UserDefaults.standard.bool(forKey: "staysOut") { didSet { UserDefaults.standard.set(staysOut, forKey: "staysOut") } }
@@ -80,8 +87,11 @@ final class Session: ObservableObject {
         #endif
         name = login.name
         names = book.logins.map(\.name)
-        follows = nil
+        followsAreFresh = false
+        follows = Own.data("follows", login.id).flatMap { try? JSONDecoder().decode([String: Int].self, from: $0) }
         searches = nil
+        followWishes = [:]
+        saveWishes = [:]
         notice = nil
         refreshed = .distantPast
         Own.adopt(login.id)
@@ -178,6 +188,8 @@ final class Session: ObservableObject {
         account = nil
         follows = nil
         searches = nil
+        followWishes = [:]
+        saveWishes = [:]
         blacklist = Blacklist("")
         Lists.shared.load("")
         FeedModel.accountChanged(keeping: [])
@@ -236,11 +248,10 @@ final class Session: ObservableObject {
     }
 
     func loadFollows() async {
-        guard follows == nil else { return }
-        let this = round
-        if let list = try? await site.subscriptions(), this == round {
-            follows = Dictionary(list.compactMap { entry in entry.tag_name.map { ($0, entry.id) } }, uniquingKeysWith: { first, _ in first })
-        }
+        guard !followsAreFresh else { return }
+        let this = round, taps = followTaps
+        // Something tapped meanwhile is newer than this answer; that brings its own list.
+        if let list = try? await site.followed(), this == round, taps == followTaps { follows = list; followsAreFresh = true }
     }
 
     func loadSearches() async {
@@ -253,50 +264,65 @@ final class Session: ObservableObject {
 
     /// The same search, however it was typed.
     private static func plain(_ query: String) -> String { query.lowercased().split(whereSeparator: \.isWhitespace).sorted().joined(separator: " ") }
-    func isSaved(_ query: String) -> Bool { searches?[Self.plain(query)] != nil }
+    func isSaved(_ query: String) -> Bool { saveWishes[Self.plain(query)]?.shown ?? (searches?[Self.plain(query)] != nil) }
 
-    /// Writes to the account on the site: only ever called by a tap.
-    func toggleSaved(_ query: String) async {
-        guard let known = searches else { return }
-        let this = round, name = Self.plain(query)
-        do {
-            if let id = known[name] {
-                try await site.remove(savedSearch: id)
-                guard this == round else { return }
-                searches?[name] = nil
-            } else {
-                let new = try await site.save(search: query)
-                guard this == round else { return }
-                searches?[name] = new.id
+    /// Writes to the account on the site: only ever called by a tap. Shown at once, sent behind it, taken back when the site says no.
+    func toggleSaved(_ query: String) {
+        guard searches != nil else { return }
+        let name = Self.plain(query), new = !isSaved(query)
+        saveWishes[name, default: Wish(!new)].want(new)
+        let this = round
+        write { site in
+            if new {
+                let id = try await site.save(search: query).id
+                if this == self.round { self.searches?[name] = id }
             }
-            Haptics.play(.success)
-        } catch {
-            guard this == round else { return }
-            notice = explain(error)
-            Haptics.play(.failure)
-        }
+            else if let id = self.searches?[name] {
+                // Removed on another device already: that is what was wanted.
+                do { try await site.remove(savedSearch: id) } catch SiteError.notFound {}
+                if this == self.round { self.searches?[name] = nil }
+            }
+        } answered: { self.saveWishes[name]?.answered(new, accepted: $0) }
     }
 
-    func toggleFollow(_ tag: String) async {
-        guard let follows else { return }
+    func isFollowed(_ tag: String) -> Bool { followWishes[tag]?.shown ?? (follows?[tag] != nil) }
+    /// As it is shown, with what was tapped just now.
+    var followedTags: [String] { Set((follows ?? [:]).keys).union(followWishes.keys).filter(isFollowed).sorted() }
+
+    func toggleFollow(_ tag: String) {
+        guard follows != nil else { return }
+        let new = !isFollowed(tag)
+        followWishes[tag, default: Wish(!new)].want(new)
+        followTaps += 1
         let this = round
-        do {
-            if let id = follows[tag] { try await site.unsubscribe(id) } else { try await site.subscribe(to: tag) }
+        write { site in
+            let now = try await site.follow(tag, new, known: self.follows ?? [:])
+            if this == self.round { self.follows = now }
+        } answered: { self.followWishes[tag]?.answered(new, accepted: $0) }
+    }
+
+    /// One after the other, in the order of the taps.
+    private func write(_ change: @escaping @MainActor (Site) async throws -> Void, answered: @escaping @MainActor (Bool) -> Void) {
+        let before = lastWrite, site = site, this = round
+        lastWrite = Task {
+            await before?.value
             guard this == round else { return }
-            self.follows = nil
-            await loadFollows()
-            Haptics.play(.success)
-        } catch {
-            guard this == round else { return }
-            notice = explain(error)
-            Haptics.play(.failure)
+            do {
+                try await change(site)
+                if this == round { answered(true) }
+            } catch {
+                guard this == round else { return }
+                answered(false)
+                notice = explain(error)
+                Haptics.play(.failure)
+            }
         }
     }
 }
 
 /// Small things kept for each account by itself: searches, comics, blacklist. They go with the account.
 enum Own {
-    private static let kinds = ["blacklist", "account", "recentSearches", "comics", "hidden", "goOn", "timelines", "shapes"]
+    private static let kinds = ["blacklist", "account", "recentSearches", "comics", "hidden", "goOn", "timelines", "shapes", "follows"]
     static func key(_ kind: String, _ account: String) -> String { "\(kind).\(account)" }
     static func string(_ kind: String, _ account: String) -> String? { UserDefaults.standard.string(forKey: key(kind, account)) }
     static func data(_ kind: String, _ account: String) -> Data? { UserDefaults.standard.data(forKey: key(kind, account)) }
