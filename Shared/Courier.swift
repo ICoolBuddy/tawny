@@ -23,6 +23,8 @@ final class Courier: NSObject, URLSessionDownloadDelegate {
     private lazy var session: URLSession = {
         let configuration = URLSessionConfiguration.background(withIdentifier: "tawny.library")
         configuration.isDiscretionary = false
+        // The feed needs the connection, too.
+        configuration.httpMaximumConnectionsPerHost = 2
         configuration.sessionSendsLaunchEvents = true
         // The files are public: nothing of the login goes along.
         configuration.httpCookieStorage = nil
@@ -33,25 +35,26 @@ final class Courier: NSObject, URLSessionDownloadDelegate {
 
     /// Not on screen with the wrist up. Also right after a start in the background.
     var isAway = true
-    private var handingOver = false
+    private var isOrdering = false
+    private var next: [Job]?
     private var eventsEnded = false
     private var watched: [String: (piece: Piece, received: Int64, since: Date)] = [:]
 
-    func handOver(_ jobs: [Job]) {
-        guard !jobs.isEmpty, !handingOver else { return }
-        handingOver = true
+    /// Asks the system for everything that is missing. Best while the app is on screen: what is asked for in the background waits until the system finds it convenient, often until the Watch charges
+    /// (`isDiscretionary` in Apple's documentation); what was asked for on screen goes on at once, also after the app is left.
+    func order(_ jobs: [Job]) {
+        guard !jobs.isEmpty else { return }
+        guard !isOrdering else { next = jobs; return }
+        isOrdering = true
         let finished = DispatchSemaphore(value: 0)
         ProcessInfo.processInfo.performExpiringActivity(withReason: "Downloads go on") { expired in
             // Called a second time, on another thread, when the time is up early.
             if expired { finished.signal() } else { _ = finished.wait(timeout: .now() + 10) }
         }
         Task {
-            defer { handingOver = false; finished.signal() }
-            var have = Self.pieces() + (await running()).map(\.piece)
+            var have = Self.pieces() + (await running()).map(\.piece), count = 0
             for job in jobs {
                 let new = Piece.missing(of: job.file, from: job.done, total: job.total, have: have, size: max(Self.pieceBytes, (job.total - job.done) / Self.mostPieces + 1))
-                // Only a look at the clock: the wrist is up again.
-                guard isAway else { return }
                 for piece in new {
                     var request = URLRequest(url: job.url)
                     request.setValue("bytes=\(piece.offset)-\(piece.end - 1)", forHTTPHeaderField: "Range")
@@ -61,8 +64,12 @@ final class Courier: NSObject, URLSessionDownloadDelegate {
                     task.resume()
                 }
                 have += new
-                if !new.isEmpty { Log.add("background: \(new.count) pieces handed over") }
+                count += new.count
             }
+            if count > 0 { Log.add("system: \(count) pieces asked for, \(isAway ? "away" : "on screen")") }
+            isOrdering = false
+            finished.signal()
+            if let next { self.next = nil; order(next) }
         }
     }
 
@@ -73,23 +80,22 @@ final class Courier: NSObject, URLSessionDownloadDelegate {
         }
     }
 
-    nonisolated private static func pieces() -> [Piece] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).compactMap { Piece(fileName: $0) } }
+    nonisolated static func pieces() -> [Piece] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).compactMap { Piece(fileName: $0) } }
 
     nonisolated static func piece(of file: String, at place: Int64, total: Int64) -> Piece? {
         pieces().filter { $0.file == file && $0.total == total && $0.covers(place) }.max { $0.end < $1.end }
     }
 
-    /// Bytes the system has loaded of the piece at `place`; nil when the app should load on by itself. A piece that has not begun or stands still is taken back while the app is on screen.
-    func progress(of file: String, at place: Int64, total: Int64) async -> Int64? {
+    /// What the system is loading of the file while it gets on with the piece at `place`; nil when the app should load there by itself. The system's loads are left alone: begun again in the background they would have to wait.
+    func progress(of file: String, at place: Int64, total: Int64) async -> [(piece: Piece, received: Int64)]? {
         let all = await running().filter { $0.piece.file == file }
         for old in all where old.piece.total != total || old.piece.end <= place { old.task.cancel() }
         guard let now = all.first(where: { $0.piece.total == total && $0.piece.covers(place) }) else { return nil }
         let received = now.task.countOfBytesReceived
         if watched[file]?.piece != now.piece || watched[file]?.received != received { watched[file] = (now.piece, received, Date()) }
-        let stands = watched[file].map { Date().timeIntervalSince($0.since) > 15 } ?? false
-        if received > 0, !stands { return received }
-        if !isAway { now.task.cancel() }
-        return nil
+        let quiet = watched[file].map { Date().timeIntervalSince($0.since) } ?? 0
+        guard quiet < (received > 0 ? 15 : 5) else { return nil }
+        return all.filter { $0.piece.total == total }.map { ($0.piece, $0.task.countOfBytesReceived) }
     }
 
     /// `id` is the number every file name of a post begins with.
@@ -103,6 +109,16 @@ final class Courier: NSObject, URLSessionDownloadDelegate {
         for _ in 0..<40 where !eventsEnded { try? await Task.sleep(for: .milliseconds(200)) }
         eventsEnded = false
         await Library.shared.finishArrived()
+    }
+
+    /// When a piece really came: the only way to know whether the system loads while nobody looks.
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        guard let last = metrics.transactionMetrics.last, let start = last.requestStartDate, let end = last.responseEndDate else { return }
+        let asked = metrics.taskInterval.start, bytes = task.countOfBytesReceived
+        Task { @MainActor in
+            func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .standard) }
+            Log.add("system: \(bytes / 1_000_000) MB, asked \(time(asked)), loaded \(time(start)) to \(time(end))\(self.isAway ? ", away" : "")")
+        }
     }
 
     nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) { Task { @MainActor in self.eventsEnded = true } }

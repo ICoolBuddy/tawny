@@ -179,24 +179,38 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
-      - name: Build, start, photograph
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          gh release download "$CLIPS" -D Clips
           brew install --quiet xcodegen
           xcodegen generate
           mkdir -p out
           set +e
-          xcodebuild build -project Tawny.xcodeproj -scheme Tawny -configuration Debug -destination 'generic/platform=iOS Simulator' \
+          xcodebuild build-for-testing -project Tawny.xcodeproj -scheme TawnyPhoneUI -destination 'generic/platform=iOS Simulator' ARCHS=arm64 \
             -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO > out/xcodebuild.log 2>&1
           STATUS=$?
-          grep -E 'error: |\*\* BUILD' out/xcodebuild.log | sort -u | head -60
+          grep -E 'error: |\*\* TEST BUILD' out/xcodebuild.log | sort -u | head -80
           [ $STATUS -eq 0 ] || exit $STATUS
-          set -e
+          cp Clips/*.mp4 Clips/*.webm "$(find build/dd/Build/Products -maxdepth 2 -name Tawny.app | head -1)"/
+      - name: Start the simulator
+        run: |
           DEV=$(xcrun simctl list devices available -j | jq -r '[.devices|to_entries[]|select(.key|contains("iOS-27"))|.value[]|select(.name|test("^iPhone [0-9]+ Pro$"))]|last|.udid')
+          echo "DEV=$DEV" >> "$GITHUB_ENV"
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b > /dev/null
-          xcrun simctl install "$DEV" "$(find build/dd/Build/Products -maxdepth 2 -name Tawny.app | head -1)"
-          xcrun simctl launch "$DEV" app.tawny.viewer -TawnyDemo YES
-          sleep 12; xcrun simctl io "$DEV" screenshot out/login.png
+          for n in $(seq 24); do L=$(sysctl -n vm.loadavg | awk '{print int($2)}'); echo "load $L"; [ "$L" -lt 6 ] && break; sleep 10; done
+      - name: Test
+        run: |
+          set +e
+          xcodebuild test-without-building -xctestrun "$(ls build/dd/Build/Products/*.xctestrun)" -destination "id=$DEV" \
+            -resultBundlePath out/ui.xcresult -parallel-testing-enabled NO > out/test.log 2>&1
+          STATUS=$?
+          grep -E "error: |Test Case .*(passed|failed)|\*\* TEST" out/test.log | sort -u | head -60
+          xcrun xcresulttool export attachments --path out/ui.xcresult --output-path out/shots
+          rm -rf out/ui.xcresult
+          exit $STATUS
       - uses: actions/upload-artifact@v6
         if: always()
         with:

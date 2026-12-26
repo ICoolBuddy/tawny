@@ -2,6 +2,32 @@ import XCTest
 @testable import TawnyKit
 
 final class CustomTests: XCTestCase {
+    /// Seen by the owner on 0.4.0: back in the app while the system loads, the bar went up and down once a second.
+    func testTheBarOnlyGoesUp() {
+        var meter = LoadMeter()
+        let mb: Int64 = 1_000_000, first = Piece(file: "a", offset: 10 * mb, length: 16 * mb, total: 100 * mb), second = Piece(file: "a", offset: 26 * mb, length: 16 * mb, total: 100 * mb)
+        var shown: [Double] = []
+        for second in 1...8 {
+            // Each round first knows only the file, then also what the system has.
+            shown.append(meter.part(of: "a", done: 10 * mb, total: 100 * mb))
+            shown.append(meter.part(of: "a", done: 10 * mb, total: 100 * mb, running: [(first, Int64(second) * 2 * mb)]))
+        }
+        XCTAssertEqual(shown, shown.sorted())
+        XCTAssertEqual(shown.last!, 0.26, accuracy: 0.001)
+        // The second piece is ready before the first one is put in: it counts, and joining changes nothing.
+        XCTAssertEqual(meter.part(of: "a", done: 10 * mb, total: 100 * mb, finished: [first, second]), 0.42, accuracy: 0.001)
+        XCTAssertEqual(meter.part(of: "a", done: 26 * mb, total: 100 * mb, finished: [second]), 0.42, accuracy: 0.001)
+        // A piece begins before the place where the app is: what is there twice counts once.
+        var other = LoadMeter()
+        XCTAssertEqual(other.part(of: "a", done: 14 * mb, total: 100 * mb, running: [(first, 6 * mb)]), 0.16, accuracy: 0.001)
+        // Taken back from the system: the app has to catch up first.
+        XCTAssertEqual(meter.part(of: "a", done: 30 * mb, total: 100 * mb), 0.42, accuracy: 0.001)
+        // The next file of the post, and pieces of another file.
+        XCTAssertEqual(meter.part(of: "b", done: 0, total: 50 * mb, finished: [second]), 0)
+        meter.restart()
+        XCTAssertEqual(meter.part(of: "b", done: 5 * mb, total: 50 * mb), 0.1, accuracy: 0.001)
+    }
+
     func testTimelines() throws {
         var lists = Timelines.standard
         XCTAssertEqual(lists.entries.map(\.id), ["0", "1", "2"])

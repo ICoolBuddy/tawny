@@ -21,7 +21,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
-        Task { @MainActor in await Courier.shared.wake(); completionHandler() }
+        Task { @MainActor in await Courier.shared.wake(); Log.keep(); completionHandler() }
     }
 }
 
@@ -40,8 +40,9 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
         Library.shared.writeNow()
         FeedModel.keep()
         Washes.shared.write()
-        Library.shared.handOver()
+        Library.shared.order()
         Store.shared.write()
+        Log.keep()
     }
 }
 

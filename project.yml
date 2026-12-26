@@ -85,6 +85,20 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "4"
         SKIP_INSTALL: YES
+  TawnyPhoneUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: PhoneUITests
+    dependencies:
+      - target: Tawny
+    settings:
+      base:
+        TEST_TARGET_NAME: Tawny
+        PRODUCT_BUNDLE_IDENTIFIER: $(TAWNY_BUNDLE_ID).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
 schemes:
   Tawny:
     build:
@@ -105,3 +119,13 @@ schemes:
       debugEnabled: false
       targets:
         - TawnyWatchUITests
+  TawnyPhoneUI:
+    build:
+      targets:
+        Tawny: all
+        TawnyPhoneUITests: [test]
+    test:
+      config: Debug
+      debugEnabled: false
+      targets:
+        - TawnyPhoneUITests

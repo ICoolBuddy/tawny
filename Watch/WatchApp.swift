@@ -24,8 +24,9 @@ struct WatchApp: App {
                     Library.shared.writeNow()
                     FeedModel.keep()
                     Washes.shared.write()
-                    Library.shared.handOver()
+                    Library.shared.order()
                     Store.shared.write()
+                    Log.keep()
                 default: break
                 }
             }
@@ -45,6 +46,7 @@ final class Delegate: NSObject, WKApplicationDelegate {
                 let answer = { if !answered { answered = true; transfer.setTaskCompletedWithSnapshot(false) } }
                 transfer.expirationHandler = { Task { @MainActor in answer() } }
                 await Courier.shared.wake()
+                Log.keep()
                 answer()
             }
         }

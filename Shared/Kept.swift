@@ -39,7 +39,10 @@ struct GoOn: Codable, Equatable {
 /// What happened during playback, for finding faults. Never a title, a tag or the headphones' name.
 @MainActor
 enum Log {
-    private static var lines: [String] = []
+    /// The system ends the app when it needs the room; what it did in the background would be forgotten.
+    private static let kept = URL.cachesDirectory.appending(path: "log.txt")
+    private static var lines = ((try? String(contentsOf: kept, encoding: .utf8)) ?? "").split(separator: "\n").suffix(300).map(String.init)
+    static func keep() { try? Data(text.utf8).write(to: kept, options: .atomic) }
     static var text: String { lines.joined(separator: "\n") }
 
     static func add(_ line: String) {
