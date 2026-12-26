@@ -29,7 +29,7 @@ struct LibraryView: View {
                     ForEach(spots("comic", comics.map(\.id))) { spot in
                         let at = spot.at
                         NavigationLink(value: Route.comic(comics[at].id)) { row(comics[at]).pane(Outer.row(at, of: comics.count)) }
-                            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in SwipeGuard.hold(); Haptics.play(.click); heldComic = comics[at] })
+                            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in SwipeGuard.hold(); heldComic = comics[at] })
                             .accessibilityIdentifier("comic.\(comics[at].id)")
                     }
                     if comics.isEmpty, part == .comics { Text("Save a whole comic with the … button while you read it.").font(.footnote).foregroundStyle(Color.wordsSecond).multilineTextAlignment(.center).padding(10) }
@@ -38,7 +38,7 @@ struct LibraryView: View {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2)], spacing: 2) {
                         ForEach(entries) { entry in
                             Button { if entry.problem != nil { library.tryAgain([entry.id]) } else { opened = Opened(post: entry.post, list: library.list) } } label: { tile(entry) }
-                                .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in SwipeGuard.hold(); Haptics.play(.click); held = entry })
+                                .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in SwipeGuard.hold(); held = entry })
                                 .accessibilityLabel("\(entry.post.artists.first.map(readable) ?? "Unknown artist"), \(status(entry))")
                                 .accessibilityIdentifier("saved.\(entry.id)")
                         }
@@ -51,6 +51,7 @@ struct LibraryView: View {
         .buttonStyle(.safe)
         .animation(.snappy(duration: 0.25), value: part)
         .screenTitle("Downloads")
+        .onAppear { library.isLookedAt = true }.onDisappear { library.isLookedAt = false }
         .viewer($opened)
         .confirmationDialog(held.map { "\($0.post.artists.first.map(readable) ?? "Post"), \(megabytes($0.bytes))" } ?? "", isPresented: Binding { held != nil } set: { if !$0 { held = nil } }, titleVisibility: .visible) {
             if let held { Button("Remove", role: .destructive) { library.removeFromList([held.id]) } }

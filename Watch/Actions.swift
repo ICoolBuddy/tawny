@@ -66,7 +66,7 @@ struct ActionPanes: View {
                 Button { asks = true } label: { PaneLabel(image: "checkmark", text: "Saved", color: .amber).pane([]) }.accessibilityIdentifier("action.Saved")
             }
         } else {
-            Button { library.add(post); Haptics.play(.click) } label: { PaneLabel(image: "arrow.down.to.line", text: "Save").pane([]) }
+            Button { library.add(post) } label: { PaneLabel(image: "arrow.down.to.line", text: "Save").pane([]) }
                 .accessibilityLabel("Download").accessibilityIdentifier("action.Download")
         }
     }

@@ -23,7 +23,8 @@ final class PlayTime: ObservableObject {
 final class Playback: ObservableObject {
     static let shared = Playback()
 
-    let player = AVPlayer()
+    /// Another one after each video that came from a list or went back to it.
+    private(set) var player = AVPlayer()
     @Published private(set) var post: Post?
     /// Started, or waiting for a connection: what the button says "Pause" to.
     @Published private(set) var isPlaying = false
@@ -42,7 +43,18 @@ final class Playback: ObservableObject {
     @Published private(set) var sleep = Sleep.off
     /// Videos in a row that could not be played while only listening.
     private var broken = 0
-    @Published var isMuted = false { didSet { player.isMuted = isMuted; nowPlaying() } }
+    var isMuted: Bool { !listens && !Sound.shared.isOn }
+    /// The switch was used.
+    func quiet() { player.isMuted = isMuted; nowPlaying() }
+
+    /// The large view is open, or the small window of the system: only then a video goes on that is not just listened to.
+    private(set) var isShown = false
+    var isInWindow: Bool { picture?.isPictureInPictureActive ?? false }
+    /// Rises when the small window asks for the app again.
+    @Published private(set) var returns = 0
+    /// A finger is on the timeline.
+    @Published var isScrubbing = false
+    private lazy var window = Window(self)
 
     /// The list the video came from: the next and previous videos of it, and back to the large view.
     private(set) var list: FeedModel?
@@ -64,7 +76,6 @@ final class Playback: ObservableObject {
     private init() {
         observe()
         register()
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
     }
 
     // MARK: Opening and stopping
@@ -77,13 +88,89 @@ final class Playback: ObservableObject {
             let place = self.post?.id == post.id ? position : nil
             listens = false
             queue = nil
+            // It was heard until now.
+            Sound.shared.isOn = true
             return load(post, at: place)
         }
         if self.post?.id == post.id, failed == nil { return }
+        if Reel.shared.canLend(post) {
+            // This player goes into the list for the other one: empty.
+            stopClock()
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+            if let running = Reel.shared.lend(post, for: player) { return take(running.player, post, running.file) }
+        }
         load(post)
     }
 
+    /// From a list, at the second it is at.
+    private func take(_ running: AVPlayer, _ post: Post, _ file: String?) {
+        clear(for: post)
+        player = running
+        playingFile = file
+        running.currentItem?.preferredForwardBufferDuration = 0
+        running.preventsDisplaySleepDuringVideoPlayback = true
+        let now = running.currentTime().seconds
+        if now.isFinite { position = now }
+        if let item = running.currentItem { watch(item, post) }
+        isLoading = running.currentItem?.status != .readyToPlay
+        begin()
+    }
+
+    /// Where the file of a video is: saved, or on the site in the size for this connection.
+    static func source(of post: Post, onlySound: Bool = false) -> (URL, String?)? {
+        if let saved = Library.shared.file(for: post) { return (saved, saved.lastPathComponent) }
+        // The best is seldom much larger: about 1 Mbit/s at the median (measured on 198 videos).
+        let side = onlySound ? 1 : Net.shared.isExpensive || Net.shared.isConstrained ? 720 : 100_000
+        return post.stream(shortSide: side)?.url.map { ($0, nil) }
+    }
+
     private func load(_ post: Post, at second: Double? = nil) {
+        clear(for: post)
+        guard let (source, file) = Self.source(of: post, onlySound: listens) else {
+            isLoading = false
+            failed = "No video to play"
+            player.replaceCurrentItem(with: nil)
+            nowPlaying()
+            return
+        }
+        if let file { playingFile = file; Player.files.insert(file) }
+        let item = AVPlayerItem(url: source)
+        watch(item, post)
+        player.replaceCurrentItem(with: item)
+        if let place = second ?? Reel.shared.place(of: post) ?? Places.of(post) {
+            position = place
+            item.seek(to: CMTime(seconds: place, preferredTimescale: 600), completionHandler: nil)
+        }
+        begin()
+    }
+
+    private func begin() {
+        player.actionAtItemEnd = .none
+        Sound.shared.settle()
+        player.play()
+        isPlaying = true
+        startClock()
+        keepNamed()
+    }
+
+    private func watch(_ item: AVPlayerItem, _ post: Post) {
+        let id = post.id
+        state = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            Task { @MainActor in
+                guard let self, self.post?.id == id else { return }
+                if item.status == .readyToPlay { self.isLoading = false; self.broken = 0 }
+                if item.status == .failed { self.fail() }
+            }
+        }
+        end = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
+            Task { @MainActor in guard let self, item === self.player.currentItem else { return }; self.ended() }
+        }
+    }
+
+    /// The last video is over, this one comes.
+    private func clear(for post: Post) {
+        if let last = self.post, !listens { Reel.shared.remember(last, position) }
         self.post = post
         failed = nil
         isLoading = true
@@ -101,40 +188,6 @@ final class Playback: ObservableObject {
         picture = nil
         canPiP = false
         if let playingFile { Player.files.remove(playingFile); self.playingFile = nil }
-        let saved = Library.shared.file(for: post)
-        let side = UserDefaults.standard.integer(forKey: Prefs.streamSide)
-        guard let source = saved ?? post.stream(shortSide: listens ? 1 : side > 0 ? side : 720)?.url else {
-            isLoading = false
-            failed = "No video to play"
-            player.replaceCurrentItem(with: nil)
-            nowPlaying()
-            return
-        }
-        if saved != nil { playingFile = source.lastPathComponent; Player.files.insert(source.lastPathComponent) }
-        let id = post.id
-        let item = AVPlayerItem(url: source)
-        state = item.observe(\.status, options: [.new]) { [weak self] item, _ in
-            Task { @MainActor in
-                guard let self, self.post?.id == id else { return }
-                if item.status == .readyToPlay { self.isLoading = false; self.broken = 0 }
-                if item.status == .failed { self.fail() }
-            }
-        }
-        end = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
-            Task { @MainActor in guard let self, item === self.player.currentItem else { return }; self.ended() }
-        }
-        try? AVAudioSession.sharedInstance().setActive(true)
-        player.replaceCurrentItem(with: item)
-        player.isMuted = isMuted
-        player.actionAtItemEnd = .none
-        if let place = second ?? Places.of(post) {
-            position = place
-            item.seek(to: CMTime(seconds: place, preferredTimescale: 600), completionHandler: nil)
-        }
-        player.play()
-        isPlaying = true
-        startClock()
-        keepNamed()
     }
 
     private func fail() {
@@ -153,8 +206,38 @@ final class Playback: ObservableObject {
     /// Swiped away from in the large view: it stops and leaves nothing behind.
     func leave(_ post: Post) { if self.post?.id == post.id { stop() } }
 
-    /// Also when the large view closes on a paused video; a playing one goes on in the small player.
+    func shown() { isShown = true; Reel.shared.cover("large", true) }
+    /// The large view has closed. What goes on without it: only sound that was asked for, and the small window.
+    func closed() {
+        isShown = false
+        isScrubbing = false
+        if let post, !listens, !isInWindow {
+            // Back into the list, when it stands there; otherwise it is over.
+            if failed == nil, isPlaying, list?.posts.contains(where: { $0.id == post.id }) ?? false {
+                remember()
+                stopClock()
+                end.map { NotificationCenter.default.removeObserver($0) }
+                end = nil
+                state?.invalidate()
+                state = nil
+                // Two layers on one player can freeze it.
+                picture?.playerLayer.player = nil
+                player = Reel.shared.takeBack(post, player, file: playingFile)
+                playingFile = nil
+            }
+            stop()
+        }
+        Reel.shared.cover("window", isInWindow)
+        Reel.shared.cover("large", false)
+    }
+    fileprivate func windowClosed() {
+        if !isShown, !listens, post != nil { stop() }
+        Reel.shared.cover("window", false)
+    }
+    fileprivate func windowReturns() { if !isShown { returns += 1 } }
+
     func stop() {
+        if let post, player.currentItem != nil, !listens { Reel.shared.remember(post, position) }
         player.pause()
         player.replaceCurrentItem(with: nil)
         stopClock()
@@ -179,7 +262,7 @@ final class Playback: ObservableObject {
         sleep = .off
         player.volume = 1
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        Sound.shared.settle()
     }
 
     // MARK: Playing
@@ -191,7 +274,7 @@ final class Playback: ObservableObject {
 
     func play() {
         guard post != nil, failed == nil, player.currentItem != nil else { return }
-        try? AVAudioSession.sharedInstance().setActive(true)
+        Sound.shared.settle()
         player.play()
         isPlaying = true
         keepNamed()
@@ -274,7 +357,6 @@ final class Playback: ObservableObject {
         self.list = list
         self.queue = queue
         listens = true
-        isMuted = false
         load(next, at: place)
         fill()
     }
@@ -341,6 +423,7 @@ final class Playback: ObservableObject {
     func attach(_ layer: AVPlayerLayer) {
         if picture?.playerLayer !== layer, AVPictureInPictureController.isPictureInPictureSupported() {
             picture = AVPictureInPictureController(playerLayer: layer)
+            picture?.delegate = window
         }
         canPiP = picture != nil
     }
@@ -396,7 +479,7 @@ final class Playback: ObservableObject {
         })
         observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
-            Task { @MainActor in if reason == .oldDeviceUnavailable { self?.pause() } }
+            Task { @MainActor in if reason == .oldDeviceUnavailable { self?.pause(); Sound.shared.isOn = false } }
         })
     }
 
@@ -438,6 +521,8 @@ final class Playback: ObservableObject {
     private func nowPlaying() {
         guard post != nil else { return }
         namedAt = Date()
+        // What is not heard has nothing to do on the lock screen.
+        guard !isMuted else { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; return }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: "Tawny",
             MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
@@ -462,6 +547,25 @@ final class Playback: ObservableObject {
     }
 }
 
+/// Hears when the system's small window closes.
+private final class Window: NSObject, AVPictureInPictureControllerDelegate {
+    private weak var play: Playback?
+    init(_ play: Playback) { self.play = play }
+
+    func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+        Task { @MainActor in self.play?.windowClosed() }
+    }
+
+    func pictureInPictureController(_ controller: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler done: @escaping @Sendable (Bool) -> Void) {
+        Task { @MainActor in
+            self.play?.windowReturns()
+            // The large view needs a moment to open; until then the video must not be taken for left.
+            try? await Task.sleep(for: .milliseconds(350))
+            done(true)
+        }
+    }
+}
+
 /// Turning the phone pages the iPhone too, but only the video is ever sideways.
 @MainActor
 enum Orientation {
@@ -481,7 +585,7 @@ enum Orientation {
 }
 
 /// Where long videos were left, by their number.
-private enum Places {
+enum Places {
     private static let key = "places"
     private static var all: [String: Double] { UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:] }
 

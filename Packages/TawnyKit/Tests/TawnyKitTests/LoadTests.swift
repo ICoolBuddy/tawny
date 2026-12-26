@@ -39,6 +39,28 @@ final class LoadTests: XCTestCase {
         XCTAssertEqual(names(LoadPlan.ahead(posts, scroll, fast, webp: false), .aheadLarge), ["s18", "s17", "s16"])
     }
 
+    func testTheIPhoneLoadsMore() {
+        let posts = (0..<100).map { post($0) }
+        var scroll = ScrollMeter()
+        scroll.see([40, 41], at: at(0))
+        let quick = LinkState(bytesPerSecond: 3_000_000), wants = LoadPlan.ahead(posts, scroll, quick, webp: false, .phone)
+        XCTAssertEqual(names(wants, .aheadSmall), (42...71).map { "p\($0)" })
+        XCTAssertEqual(names(wants, .aheadLarge), (42...49).map { "s\($0)" })
+        XCTAssertTrue(names(wants, .later).contains("p30"))
+        // Two posts a second is reading there, not flying.
+        scroll.see([43], at: at(1))
+        XCTAssertEqual(names(LoadPlan.ahead(posts, scroll, quick, webp: false, .phone), .aheadLarge).count, 8)
+        XCTAssertTrue(LoadPlan.needsMore(80, scroll, quick, .phone))
+        XCTAssertFalse(LoadPlan.needsMore(100, scroll, quick, .phone))
+    }
+
+    func testAWidePreviewIsEnoughOnTheWatchOnly() {
+        var wide = post(1)
+        wide.preview?.width = 455
+        XCTAssertEqual(wide.still(webp: false)?.lastPathComponent, wide.small(webp: false)?.lastPathComponent)
+        XCTAssertEqual(wide.still(webp: false, for: .phone), wide.sample?.address(webp: false))
+    }
+
     func testAFlickLoadsNothingLarge() {
         let posts = (0..<60).map { post($0) }
         var scroll = ScrollMeter()

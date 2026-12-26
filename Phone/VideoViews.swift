@@ -6,25 +6,41 @@ import UIKit
 /// The video itself: the player draws into this view's own layer, so the controls are ours.
 struct VideoSurface: UIViewRepresentable {
     let player: AVPlayer
-    let attach: @MainActor (AVPlayerLayer) -> Void
+    var fills = false
+    /// Whether there is a picture to see.
+    var ready: @MainActor (Bool) -> Void = { _ in }
+    var attach: @MainActor (AVPlayerLayer) -> Void = { _ in }
 
     final class Surface: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
         var stage: AVPlayerLayer { layer as! AVPlayerLayer }
+        var watch: NSKeyValueObservation?
     }
 
     func makeUIView(context: Context) -> Surface {
         let view = Surface()
         view.backgroundColor = .clear
         view.stage.player = player
-        view.stage.videoGravity = .resizeAspect
+        view.stage.videoGravity = fills ? .resizeAspectFill : .resizeAspect
+        view.isUserInteractionEnabled = false
+        let ready = ready
+        view.watch = view.stage.observe(\.isReadyForDisplay, options: [.initial, .new]) { stage, _ in
+            let shows = stage.isReadyForDisplay
+            Task { @MainActor in ready(shows) }
+        }
         attach(view.stage)
         return view
     }
 
     func updateUIView(_ view: Surface, context: Context) {
         if view.stage.player !== player { view.stage.player = player }
-        view.stage.videoGravity = .resizeAspect
+    }
+
+    /// The layer lets go of the player: two layers on one player can freeze it.
+    static func dismantleUIView(_ view: Surface, coordinator: ()) {
+        view.watch?.invalidate()
+        // The small window of the system may still need the large one.
+        if view.stage.videoGravity == .resizeAspectFill { view.stage.player = nil }
     }
 }
 
@@ -55,33 +71,31 @@ struct Timeline: View {
         let total = max(time.length, 0.001)
         let shown = drag.map { $0 * max(time.length, 0) } ?? time.position
         let left = max(0, time.length - shown)
-        GeometryReader { space in
-            let width = max(1, space.size.width)
-            let played = CGFloat(min(1, max(0, shown / total)))
-            let here = CGFloat(min(1, max(0, time.buffered)))
-            VStack(spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(clock(shown)).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Color.words)
-                    Spacer(minLength: 0)
-                    Text(left > 0.5 ? "-" + clock(left) : clock(time.length)).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Color.wordsSecond)
-                }
+        HStack(spacing: 10) {
+            Text(clock(shown)).frame(minWidth: 38, alignment: .leading)
+            GeometryReader { space in
+                let width = max(1, space.size.width), high: CGFloat = drag == nil ? 6 : 14
+                let played = CGFloat(min(1, max(0, shown / total))), here = CGFloat(min(1, max(0, time.buffered)))
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.18)).frame(height: 4)
-                    Capsule().fill(Color.amber.opacity(0.45)).frame(width: width * here, height: 4)
-                    Capsule().fill(Color.amber).frame(width: width * played, height: 4)
-                    Circle().fill(Color.amber).frame(width: 9, height: 9).offset(x: min(width - 9, max(0, width * played - 4.5)))
+                    Color.white.opacity(0.22)
+                    Color.white.opacity(0.28).frame(width: width * here)
+                    Color.amber.frame(width: width * played)
                 }
-                .frame(height: 22)
+                .frame(height: high).clipShape(Capsule()).frame(maxHeight: .infinity)
+                .animation(.easeOut(duration: 0.15), value: drag == nil)
                 .contentShape(Rectangle())
                 .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { value in
                     drag = Double(min(1, max(0, value.location.x / width)))
+                    if !play.isScrubbing { play.isScrubbing = true }
                 }.onEnded { _ in
                     if let target = drag { play.seek(to: target * time.length) }
                     drag = nil
+                    play.isScrubbing = false
                 })
             }
-            .frame(width: width, height: space.size.height)
+            Text(left > 0.5 ? "-" + clock(left) : clock(time.length)).frame(minWidth: 44, alignment: .trailing)
         }
+        .font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Color.words)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Timeline")
         .accessibilityValue("\(clock(time.position)) of \(clock(time.length))")
@@ -89,102 +103,6 @@ struct Timeline: View {
             switch direction { case .increment: play.skip(10); case .decrement: play.skip(-10); @unknown default: break }
         }
         .accessibilityIdentifier("video.timeline")
-    }
-}
-
-/// The button that turns the video to the wide view and back.
-struct RotateButton: View {
-    let size: CGFloat
-    @Environment(\.verticalSizeClass) private var height
-    private var isWide: Bool { height == .compact }
-
-    var body: some View {
-        Button { turn() } label: {
-            Image(systemName: isWide ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right").font(.system(size: 17, weight: .bold))
-                .foregroundStyle(Color.words).frame(width: size, height: 48).pane(.all, Color.paneHigh, corner: 16)
-        }
-        .buttonStyle(.safe)
-        .accessibilityLabel(isWide ? "Portrait" : "Wide view")
-        .accessibilityIdentifier("video.rotate")
-    }
-
-    private func turn() {
-        Orientation.turn(isWide ? .portrait : .landscapeRight, then: .allButUpsideDown)
-        Haptics.play(.click)
-    }
-}
-
-/// The play and pause pane, the same in either way up.
-struct PlayButton: View {
-    @ObservedObject var play: Playback
-    var width: CGFloat = 72
-
-    var body: some View {
-        Button { play.toggle(); Haptics.play(.click) } label: {
-            Image(systemName: play.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 21, weight: .bold)).foregroundStyle(Color.ink)
-                .frame(width: width, height: 48).pane(.all, Color.amber, corner: 16)
-        }
-        .buttonStyle(.safe)
-        .accessibilityLabel(play.isPlaying ? "Pause" : "Play")
-        .accessibilityIdentifier("video.toggle")
-    }
-}
-
-struct MuteButton: View {
-    let post: Post
-    @ObservedObject var play: Playback
-    var width: CGFloat = 48
-
-    var body: some View {
-        let off = play.isMuted || !post.hasSound
-        Button { play.isMuted.toggle(); Haptics.play(.click) } label: {
-            Image(systemName: off ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(off ? Color.wordsThird : Color.words).frame(width: width, height: 48).pane(.all, Color.paneHigh, corner: 16)
-        }
-        .buttonStyle(.safe)
-        .disabled(!post.hasSound)
-        .accessibilityLabel(post.hasSound ? (play.isMuted ? "Unmute" : "Mute") : "No sound")
-        .accessibilityIdentifier("video.mute")
-    }
-}
-
-/// The row just above the bar, where the thumb already is: play, timeline, sound, turn.
-struct VideoControls: View {
-    let post: Post
-    @ObservedObject var play: Playback
-
-    var body: some View {
-        HStack(spacing: 3) {
-            PlayButton(play: play)
-            Timeline(play: play).padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 48).pane(.all, Color.paneHigh, corner: 16)
-            MuteButton(post: post, play: play)
-            RotateButton(size: 48)
-        }
-    }
-}
-
-/// In the wide view: both skips, play, the timeline, the sound and the way back upright.
-struct WideBar: View {
-    let post: Post
-    @ObservedObject var play: Playback
-
-    var body: some View {
-        HStack(spacing: 3) {
-            skip("gobackward.10", "Back 10 seconds", -10)
-            PlayButton(play: play, width: 60)
-            skip("goforward.10", "Forward 10 seconds", 10)
-            Timeline(play: play).padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 48).pane(.all, Color.paneHigh, corner: 16)
-            MuteButton(post: post, play: play, width: 44)
-            RotateButton(size: 44)
-        }
-    }
-
-    private func skip(_ image: String, _ label: String, _ by: Double) -> some View {
-        Button { play.skip(by); Haptics.play(.click) } label: {
-            Image(systemName: image).font(.system(size: 18, weight: .semibold)).foregroundStyle(Color.words).frame(width: 42, height: 48).pane(.all, Color.paneHigh, corner: 16)
-        }
-        .buttonStyle(.safe)
-        .accessibilityLabel(label)
     }
 }
 
@@ -212,13 +130,13 @@ struct MiniPlayer: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Video by \(post.artists.first.map(readable) ?? "Unknown artist")")
                 .accessibilityIdentifier("mini.player")
-                Button { play.toggle(); Haptics.play(.click) } label: {
+                Button { play.toggle() } label: {
                     Image(systemName: play.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 18, weight: .bold)).foregroundStyle(Color.words).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.safe)
                 .accessibilityLabel(play.isPlaying ? "Pause" : "Play")
                 .accessibilityIdentifier("mini.toggle")
-                Button { play.step(1); Haptics.play(.click) } label: {
+                Button { play.step(1) } label: {
                     Image(systemName: "forward.end.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.words).frame(width: 40, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.safe)

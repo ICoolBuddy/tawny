@@ -19,9 +19,11 @@ struct WatchApp: App {
                 switch now {
                 case .active:
                     Library.shared.goOn()
+                    Sync.shared.connected()
                     Task { await Session.shared.refresh() }
                 case .background:
                     Library.shared.writeNow()
+                    Sync.shared.tellNow()
                     FeedModel.keep()
                     Washes.shared.write()
                     Library.shared.order()
@@ -36,16 +38,23 @@ struct WatchApp: App {
 final class Delegate: NSObject, WKApplicationDelegate {
     func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
         for task in backgroundTasks {
-            guard let transfer = task as? WKURLSessionRefreshBackgroundTask else {
+            guard task is WKURLSessionRefreshBackgroundTask || task is WKWatchConnectivityRefreshBackgroundTask else {
                 task.setTaskCompletedWithSnapshot(false)
                 continue
             }
+            let transfer = task, isList = task is WKWatchConnectivityRefreshBackgroundTask
             Task { @MainActor in
                 // Exactly one answer, whichever comes first: done, or the system calling time.
                 var answered = false
                 let answer = { if !answered { answered = true; transfer.setTaskCompletedWithSnapshot(false) } }
                 transfer.expirationHandler = { Task { @MainActor in answer() } }
-                await Courier.shared.wake()
+                if isList {
+                    // A list from the iPhone: read it, ask the system for its files, tell the iPhone.
+                    for _ in 0..<40 where Link.shared.hasMore { try? await Task.sleep(for: .milliseconds(200)) }
+                    try? await Task.sleep(for: .seconds(2))
+                } else { await Courier.shared.wake() }
+                Library.shared.writeNow()
+                Sync.shared.tellNow()
                 Log.keep()
                 answer()
             }
@@ -252,7 +261,7 @@ private struct NameButton: View {
         let title: String
         let open: () -> Void
         var body: some View {
-            if let new = model.arrived { NameButton.target("Show \(new.count) new posts", "arrived") { model.showArrived(); Haptics.play(.click) } } else { NameButton.target(title, "pages.open", open) }
+            if let new = model.arrived { NameButton.target("Show \(new.count) new posts", "arrived") { model.showArrived() } } else { NameButton.target(title, "pages.open", open) }
         }
     }
 

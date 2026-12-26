@@ -22,7 +22,7 @@ struct ComicsView: View {
                     NavigationLink(value: Route.comic(mark.id)) {
                         row(mark.title, detail(mark), isNew: newPages[mark.id] != nil) { RemotePicture(url: mark.picture, pixels: 130) }.pane(at == others.count - 1 ? .bottom : [])
                     }
-                    .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in SwipeGuard.hold(); Haptics.play(.click); held = mark })
+                    .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in SwipeGuard.hold(); held = mark })
                     .accessibilityIdentifier("mark.\(mark.id)")
                 }
             }
@@ -85,7 +85,7 @@ struct ComicsView: View {
                 }
                 .clipShape((comics.marks.count > 1 ? Outer.top : .all).shape())
         }
-        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in SwipeGuard.hold(); Haptics.play(.click); held = mark })
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in SwipeGuard.hold(); held = mark })
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("mark.\(mark.id)")
     }
@@ -198,7 +198,7 @@ struct ComicPage: View {
         guard isPlaced, let at = model.posts.firstIndex(where: { visible.contains($0.id) }) else { return }
         let post = model.posts[at]
         page = (pool?.post_ids.firstIndex(of: post.id) ?? at) + 1
-        Comics.shared.set(Bookmark(id: id, title: title, post: post.id, page: page, pages: pages, picture: post.still(webp: Pictures.readsWebp)))
+        Comics.shared.set(Bookmark(id: id, title: title, post: post.id, page: page, pages: pages, picture: post.still(webp: Pictures.readsWebp, for: Device.appetite)))
         GoOn.set(GoOn(kind: .comic, id: id))
     }
 
@@ -206,7 +206,7 @@ struct ComicPage: View {
     private func loadAhead(of post: Post) {
         guard let at = model.posts.firstIndex(where: { $0.id == post.id }) else { return }
         if at + 6 > model.posts.count { Task { await model.more() } }
-        let next = model.posts.dropFirst(at + 1).prefix(3).filter { Library.shared.file(for: $0) == nil }.compactMap { $0.still(webp: Pictures.readsWebp) }
+        let next = model.posts.dropFirst(at + 1).prefix(3).filter { Library.shared.file(for: $0) == nil }.compactMap { $0.still(webp: Pictures.readsWebp, for: Device.appetite) }
         if !next.isEmpty { Task { await Loader.shared.plan(next.map { Want($0, .aheadLarge) }) } }
     }
 }

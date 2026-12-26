@@ -26,7 +26,10 @@ extension Only {
 enum Device {
     #if os(watchOS)
     static let name = "Watch", isPhone = false
+    /// Posts asked for at a time.
+    static let page = 40, appetite = Appetite.watch
     #else
     static let name = "iPhone", isPhone = true
+    static let page = 100, appetite = Appetite.phone
     #endif
 }

@@ -96,7 +96,6 @@ final class Lists: ObservableObject {
         timelines = new
         Own.set("timelines", account, try? JSONEncoder().encode(new))
         for entry in gone { FeedModel.forget(entry.feed) }
-        Haptics.play(.click)
     }
 
     func learn(_ feed: Feed, _ posts: [Post]) {
@@ -154,10 +153,20 @@ struct WaitingPosts: View {
             VStack(spacing: 2) { ForEach(0..<2, id: \.self) { _ in Blank().aspectRatio(0.72, contentMode: .fit).modifier(Passing()).clipShape(RoundedRectangle(cornerRadius: 5)) } }.modifier(Loading())
         } else {
             let shapes = Lists.shared.shapes.expected(feed, only: only)
-            VStack(spacing: 8) { ForEach(shapes.indices, id: \.self) { card(shapes[$0]) } }.modifier(Loading())
+            VStack(spacing: Device.isPhone ? 14 : 8) { ForEach(shapes.indices, id: \.self) { card(shapes[$0]) } }.modifier(Loading())
         }
     }
 
+    #if os(iOS)
+    private func card(_ shape: Shapes.Shape) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Blank().aspectRatio(Card.box(shape.aspect), contentMode: .fit).modifier(Passing())
+            HStack(spacing: 10) { RoundedRectangle(cornerRadius: 9).frame(width: 30, height: 30); Capsule().frame(width: 120, height: 11) }.frame(height: 36).padding(.horizontal, 14)
+            HStack(spacing: 26) { ForEach(0..<3, id: \.self) { _ in Capsule().frame(width: 46, height: 9) } }.frame(height: 36).padding(.horizontal, 14)
+        }
+        .foregroundStyle(Color.pane)
+    }
+    #else
     private func card(_ shape: Shapes.Shape) -> some View {
         VStack(spacing: 2) {
             Blank().aspectRatio(Card.box(shape.aspect), contentMode: .fit).modifier(Passing()).clipShape(Outer.top.shape())
@@ -173,6 +182,7 @@ struct WaitingPosts: View {
             .frame(height: 48)
         }
     }
+    #endif
 }
 
 /// Rows before they are known: with a picture, a portrait or a line only, like what comes.
