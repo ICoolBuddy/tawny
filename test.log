@@ -1,0 +1,550 @@
+Command line invocation:
+    /Applications/Xcode_27.2.app/Contents/Developer/usr/bin/xcodebuild test-without-building -collect-test-diagnostics never -test-timeouts-enabled YES -default-test-execution-time-allowance 300 "-only-testing:TawnyWatchUITests/WatchTests/testDownloadsShowSideBySide" "-only-testing:TawnyWatchUITests/WatchTests/testPostAndDownload" "-only-testing:TawnyWatchUITests/WatchTests/testSaveAListAndListen" -xctestrun /Users/runner/work/tawny/tawny/build/dd/Build/Products/TawnyWatchUI_watchsimulator27.2-arm64.xctestrun -destination id=DAB6EE4F-1553-4758-9364-7A955121EFFD -resultBundlePath build/ui.xcresult -parallel-testing-enabled NO
+
+Writing result bundle at path:
+	/Users/runner/work/tawny/tawny/build/ui.xcresult
+
+2026-12-26 18:04:41.354973+0000 TawnyWatchUITests-Runner[7098:25352] [SceneConfiguration] Info.plist contained no UIScene configuration dictionary (looking for configuration named "Default Configuration")
+2026-12-26 18:04:41.737162+0000 TawnyWatchUITests-Runner[7098:25352] [Default] Running tests...
+Test Suite 'Selected tests' started at 2026-12-26 18:04:45.999.
+Test Suite 'TawnyWatchUITests.xctest' started at 2026-12-26 18:04:46.001.
+Test Suite 'WatchTests' started at 2026-12-26 18:04:46.001.
+Test Case '-[TawnyWatchUITests.WatchTests testDownloadsShowSideBySide]' started.
+    t =     0.01s Start Test at 2026-12-26 18:04:46.014
+    t =     1.10s Set Up
+    t =     1.11s Open app.tawny.viewer.watchkitapp
+    t =     1.11s     Launch app.tawny.viewer.watchkitapp
+    t =     1.11s         Waiting for system app quiescence
+2026-12-26 18:04:48.216 xcodebuild[6611:23922] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-26 18:04:48.217 xcodebuild[6611:23922] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     4.69s         Setting up automation session
+    t =     7.89s         Wait for app.tawny.viewer.watchkitapp to idle
+    t =    10.24s Waiting 15.0s for "card.200" Any to exist
+    t =    11.29s     Checking `Expect predicate `existsNoRetry == 1` for object "card.200" Any`
+    t =    11.29s         Checking existence of `"card.200" Any`
+    t =    11.53s Tap "more" Any
+    t =    11.53s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    11.54s     Find the "more" Any
+    t =    11.60s     Check for interrupting elements affecting "more" Button
+    t =    11.76s     Synthesize event
+    t =    12.28s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    13.27s Checking existence of `"save.10" Any`
+    t =    14.21s Find the "save.10" Any
+    t =    14.78s Checking existence of `"save.10" Any`
+    t =    15.32s Find the "save.10" Any
+    t =    15.90s Checking existence of `"save.10" Any`
+    t =    16.47s Find the "save.10" Any
+    t =    17.05s Checking existence of `"save.10" Any`
+    t =    18.04s Find the "save.10" Any
+    t =    18.57s Checking existence of `"save.10" Any`
+    t =    19.23s Find the "save.10" Any
+    t =    19.76s Checking existence of `"save.10" Any`
+    t =    20.31s Find the "save.10" Any
+    t =    20.91s Checking existence of `"save.10" Any`
+    t =    21.48s Find the "save.10" Any
+    t =    22.09s Checking existence of `"save.10" Any`
+    t =    22.68s Find the "save.10" Any
+    t =    23.35s Checking existence of `"save.10" Any`
+    t =    24.10s Find the "save.10" Any
+    t =    24.79s Checking existence of `"save.10" Any`
+    t =    25.37s Find the "save.10" Any
+    t =    25.98s Checking existence of `"save.10" Any`
+    t =    26.58s Find the "save.10" Any
+    t =    27.12s Checking existence of `"save.10" Any`
+    t =    27.56s Find the "save.10" Any
+    t =    28.08s Checking existence of `"save.10" Any`
+    t =    28.91s Find the "save.10" Any
+    t =    29.47s Checking existence of `"save.10" Any`
+    t =    29.92s Find the "save.10" Any
+    t =    30.71s Find the "save.10" Any
+    t =    31.41s Tap "save.10" Any
+    t =    31.41s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    31.42s     Find the "save.10" Any
+    t =    31.99s     Check for interrupting elements affecting "save.10" Button
+    t =    32.16s     Synthesize event
+    t =    32.49s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    32.71s Waiting 15.0s for "Save" Button to exist
+    t =    33.76s     Checking `Expect predicate `existsNoRetry == 1` for object "Save" Button`
+    t =    33.76s         Checking existence of `"Save" Button`
+    t =    33.91s Tap "Save" Button
+    t =    33.91s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    33.92s     Find the "Save" Button
+    t =    34.07s     Check for interrupting elements affecting "Save" Button
+    t =    34.17s     Synthesize event
+    t =    34.49s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    35.00s Waiting 8.0s for "options" Any to not exist
+    t =    36.06s     Checking `Expect predicate `existsNoRetry == 0` for object "options" Any`
+    t =    36.07s         Checking existence of `"options" Any`
+    t =    36.94s Waiting 15.0s for "card.200" Any to exist
+    t =    37.96s     Checking `Expect predicate `existsNoRetry == 1` for object "card.200" Any`
+    t =    37.97s         Checking existence of `"card.200" Any`
+    t =    38.43s Swipe right Target Application 'app.tawny.viewer.watchkitapp'
+    t =    38.43s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    38.43s     Find the Target Application 'app.tawny.viewer.watchkitapp'
+    t =    38.51s     Check for interrupting elements affecting "Tawny" Application
+    t =    38.56s     Synthesize event
+    t =    39.10s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    39.17s Waiting 15.0s for "menu" Any to exist
+    t =    40.22s     Checking `Expect predicate `existsNoRetry == 1` for object "menu" Any`
+    t =    40.22s         Checking existence of `"menu" Any`
+    t =    40.46s Checking existence of `"menu.Downloads" Any`
+    t =    40.78s Find the "menu.Downloads" Any
+    t =    41.17s Checking existence of `"menu.Downloads" Button`
+    t =    41.56s Find the "menu.Downloads" Button
+    t =    41.81s Checking existence of `"menu.Downloads" Button`
+    t =    42.24s Find the "menu.Downloads" Button
+    t =    42.70s Checking existence of `"menu.Downloads" Button`
+    t =    43.16s Find the "menu.Downloads" Button
+    t =    43.64s Checking existence of `"menu.Downloads" Button`
+    t =    44.09s Find the "menu.Downloads" Button
+    t =    44.60s Checking existence of `"menu.Downloads" Button`
+    t =    45.02s Find the "menu.Downloads" Button
+    t =    45.36s Checking existence of `"menu.Downloads" Button`
+    t =    45.84s Find the "menu.Downloads" Button
+    t =    46.26s Checking existence of `"menu.Downloads" Button`
+    t =    46.63s Find the "menu.Downloads" Button
+    t =    46.90s Checking existence of `"menu.Downloads" Button`
+    t =    47.12s Find the "menu.Downloads" Button
+    t =    47.36s Checking existence of `"menu.Downloads" Button`
+    t =    47.60s Find the "menu.Downloads" Button
+    t =    47.88s Checking existence of `"menu.Downloads" Button`
+    t =    48.11s Find the "menu.Downloads" Button
+    t =    48.36s Checking existence of `"menu.Downloads" Button`
+    t =    48.60s Find the "menu.Downloads" Button
+    t =    48.86s Find the "menu.Downloads" Button
+    t =    49.27s Tap "menu.Downloads" Button
+    t =    49.27s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    49.27s     Find the "menu.Downloads" Button
+    t =    49.61s     Check for interrupting elements affecting "menu.Downloads" Button
+    t =    50.04s     Synthesize event
+    t =    50.36s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    50.59s Get number of matches for: Elements matching predicate 'identifier BEGINSWITH "saved." AND label CONTAINS "Loading, "'
+    t =    51.32s Added attachment named '24 several on their way'
+    t =    51.32s Get number of matches for: Elements matching predicate 'identifier BEGINSWITH "saved." AND label CONTAINS " MB"'
+    t =    51.40s Get number of matches for: Elements matching predicate 'identifier BEGINSWITH "saved." AND label CONTAINS " KB"'
+    t =    52.04s Added attachment named '25 later ones are ready'
+    t =    52.04s Get number of matches for: Elements matching predicate 'identifier BEGINSWITH "saved." AND label CONTAINS "Loading"'
+    t =    52.10s Tear Down
+Test Case '-[TawnyWatchUITests.WatchTests testDownloadsShowSideBySide]' passed (52.393 seconds).
+Test Case '-[TawnyWatchUITests.WatchTests testPostAndDownload]' started.
+    t =     0.00s Start Test at 2026-12-26 18:05:38.406
+    t =     0.05s Set Up
+    t =     0.05s Open app.tawny.viewer.watchkitapp
+    t =     0.05s     Launch app.tawny.viewer.watchkitapp
+    t =     0.05s         Terminate app.tawny.viewer.watchkitapp:7604
+2026-12-26 18:05:39.533 xcodebuild[6611:23922] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-26 18:05:39.535 xcodebuild[6611:23922] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     1.36s         Setting up automation session
+    t =     4.57s         Wait for app.tawny.viewer.watchkitapp to idle
+    t =     6.49s Waiting 15.0s for "card.200" Any to exist
+    t =     7.51s     Checking `Expect predicate `existsNoRetry == 1` for object "card.200" Any`
+    t =     7.51s         Checking existence of `"card.200" Any`
+    t =     8.38s Checking existence of `"open.199" Any`
+    t =     8.71s Find the "open.199" Any
+    t =     9.04s Scrolling digital crown with rotation 0.4 and velocity 0.75
+    t =    14.77s Checking existence of `"open.199" Any`
+    t =    15.02s Find the "open.199" Any
+    t =    15.28s Scrolling digital crown with rotation 0.4 and velocity 0.75
+    t =    21.01s Checking existence of `"open.199" Any`
+    t =    21.24s Find the "open.199" Any
+    t =    21.41s Checking existence of `"open.199" Any`
+    t =    21.71s Find the "open.199" Any
+    t =    22.01s Checking existence of `"open.199" Any`
+    t =    22.24s Find the "open.199" Any
+    t =    22.47s Checking existence of `"open.199" Any`
+    t =    22.69s Find the "open.199" Any
+    t =    22.92s Checking existence of `"open.199" Any`
+    t =    23.19s Find the "open.199" Any
+    t =    23.55s Checking existence of `"open.199" Any`
+    t =    23.88s Find the "open.199" Any
+    t =    24.23s Checking existence of `"open.199" Any`
+    t =    24.57s Find the "open.199" Any
+    t =    24.92s Checking existence of `"open.199" Any`
+    t =    25.30s Find the "open.199" Any
+    t =    25.72s Checking existence of `"open.199" Any`
+    t =    26.04s Find the "open.199" Any
+    t =    26.38s Checking existence of `"open.199" Any`
+    t =    26.68s Find the "open.199" Any
+    t =    26.99s Checking existence of `"open.199" Any`
+    t =    27.29s Find the "open.199" Any
+    t =    27.61s Checking existence of `"open.199" Any`
+    t =    27.95s Find the "open.199" Any
+    t =    28.34s Find the "open.199" Any
+    t =    28.86s Tap "open.199" Any
+    t =    28.86s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    28.88s     Find the "open.199" Any
+    t =    29.25s     Check for interrupting elements affecting "open.199" Button
+    t =    29.54s     Synthesize event
+    t =    29.88s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    30.20s Waiting 15.0s for "post" Any to exist
+    t =    31.26s     Checking `Expect predicate `existsNoRetry == 1` for object "post" Any`
+    t =    31.26s         Checking existence of `"post" Any`
+    t =    32.48s Added attachment named '7 post'
+    t =    32.48s Checking existence of `"action.Download" Any`
+    t =    32.70s Find the "action.Download" Any
+    t =    32.94s Scrolling digital crown with rotation 0.4 and velocity 0.75
+    t =    38.67s Checking existence of `"action.Download" Any`
+    t =    39.03s Find the "action.Download" Any
+    t =    39.48s Checking existence of `"action.Download" Any`
+    t =    39.76s Find the "action.Download" Any
+    t =    40.20s Checking existence of `"action.Download" Any`
+    t =    40.41s Find the "action.Download" Any
+    t =    40.61s Checking existence of `"action.Download" Any`
+    t =    40.78s Find the "action.Download" Any
+    t =    40.98s Checking existence of `"action.Download" Any`
+    t =    41.16s Find the "action.Download" Any
+    t =    41.39s Checking existence of `"action.Download" Any`
+    t =    41.59s Find the "action.Download" Any
+    t =    41.80s Checking existence of `"action.Download" Any`
+    t =    41.96s Find the "action.Download" Any
+    t =    42.18s Checking existence of `"action.Download" Any`
+    t =    42.39s Find the "action.Download" Any
+    t =    42.61s Checking existence of `"action.Download" Any`
+    t =    42.81s Find the "action.Download" Any
+    t =    43.00s Checking existence of `"action.Download" Any`
+    t =    43.20s Find the "action.Download" Any
+    t =    43.41s Checking existence of `"action.Download" Any`
+    t =    43.63s Find the "action.Download" Any
+    t =    43.86s Checking existence of `"action.Download" Any`
+    t =    44.04s Find the "action.Download" Any
+    t =    44.29s Checking existence of `"action.Download" Any`
+    t =    44.55s Find the "action.Download" Any
+    t =    44.78s Find the "action.Download" Any
+    t =    45.02s Tap "action.Download" Any
+    t =    45.02s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    45.03s     Find the "action.Download" Any
+    t =    45.30s     Check for interrupting elements affecting "action.Download" Button
+    t =    45.45s     Synthesize event
+    t =    45.76s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    45.76s Waiting 30.0s for "action.Saved" Any to exist
+    t =    46.80s     Checking `Expect predicate `existsNoRetry == 1` for object "action.Saved" Any`
+    t =    46.80s         Checking existence of `"action.Saved" Any`
+    t =    47.36s Added attachment named '8 post, saved'
+    t =    50.36s Tap "action.Saved" Any
+    t =    50.37s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    50.37s     Find the "action.Saved" Any
+    t =    50.94s     Check for interrupting elements affecting "action.Saved" Button
+    t =    51.08s     Synthesize event
+    t =    51.39s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    52.43s Checking existence of `StaticText (First Match)`
+    t =    52.72s Added attachment named '8 post, what is saved'
+    t =    52.72s Checking existence of `"Cancel" Button`
+    t =    53.22s Tap Button (First Match)
+    t =    53.22s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    53.22s     Find the Button (First Match)
+    t =    53.34s     Check for interrupting elements affecting "BackButton" Button
+    t =    53.42s     Synthesize event
+    t =    53.48s         Scroll element to visible
+    t =    53.48s         Find the "BackButton" Button
+    t =    53.62s         Computed hit point {-1, -1} after scrolling to visible
+    t =    53.93s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    55.67s Scrolling digital crown with rotation 1.5 and velocity 0.75
+    t =    63.96s Added attachment named '9 post, tags'
+    t =    63.97s Terminate app.tawny.viewer.watchkitapp:9039
+    t =    64.97s Open app.tawny.viewer.watchkitapp
+    t =    64.97s     Launch app.tawny.viewer.watchkitapp
+2026-12-26 18:06:43.384 xcodebuild[6611:23922] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-26 18:06:43.384 xcodebuild[6611:23922] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =    65.42s         Setting up automation session
+    t =    68.32s         Wait for app.tawny.viewer.watchkitapp to idle
+    t =    70.26s Waiting 15.0s for "card.200" Any to exist
+    t =    71.26s     Checking `Expect predicate `existsNoRetry == 1` for object "card.200" Any`
+    t =    71.26s         Checking existence of `"card.200" Any`
+    t =    72.14s Swipe right Target Application 'app.tawny.viewer.watchkitapp'
+    t =    72.14s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    72.14s     Find the Target Application 'app.tawny.viewer.watchkitapp'
+    t =    72.48s     Check for interrupting elements affecting "Tawny" Application
+    t =    72.64s     Synthesize event
+    t =    73.10s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    73.28s Waiting 15.0s for "menu" Any to exist
+    t =    74.31s     Checking `Expect predicate `existsNoRetry == 1` for object "menu" Any`
+    t =    74.31s         Checking existence of `"menu" Any`
+    t =    75.66s Added attachment named '10 menu'
+    t =    75.66s Checking existence of `"menu.Downloads" Any`
+    t =    75.95s Find the "menu.Downloads" Any
+    t =    76.31s Checking existence of `"menu.Downloads" Button`
+    t =    76.58s Find the "menu.Downloads" Button
+    t =    76.91s Checking existence of `"menu.Downloads" Button`
+    t =    77.24s Find the "menu.Downloads" Button
+    t =    77.52s Checking existence of `"menu.Downloads" Button`
+    t =    77.79s Find the "menu.Downloads" Button
+    t =    78.09s Checking existence of `"menu.Downloads" Button`
+    t =    78.33s Find the "menu.Downloads" Button
+    t =    78.62s Checking existence of `"menu.Downloads" Button`
+    t =    78.85s Find the "menu.Downloads" Button
+    t =    79.02s Checking existence of `"menu.Downloads" Button`
+    t =    79.19s Find the "menu.Downloads" Button
+    t =    79.33s Checking existence of `"menu.Downloads" Button`
+    t =    79.49s Find the "menu.Downloads" Button
+    t =    79.73s Checking existence of `"menu.Downloads" Button`
+    t =    79.97s Find the "menu.Downloads" Button
+    t =    80.26s Checking existence of `"menu.Downloads" Button`
+    t =    80.60s Find the "menu.Downloads" Button
+    t =    80.96s Checking existence of `"menu.Downloads" Button`
+    t =    81.20s Find the "menu.Downloads" Button
+    t =    81.47s Checking existence of `"menu.Downloads" Button`
+    t =    82.04s Find the "menu.Downloads" Button
+    t =    82.49s Find the "menu.Downloads" Button
+    t =    83.09s Tap "menu.Downloads" Button
+    t =    83.09s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    83.10s     Find the "menu.Downloads" Button
+    t =    83.40s     Check for interrupting elements affecting "menu.Downloads" Button
+    t =    83.56s     Synthesize event
+    t =    83.88s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    84.05s Waiting 15.0s for "saved.199" Any to exist
+    t =    85.06s     Checking `Expect predicate `existsNoRetry == 1` for object "saved.199" Any`
+    t =    85.06s         Checking existence of `"saved.199" Any`
+    t =    86.37s Added attachment named '11 downloads'
+    t =    86.37s Tap "saved.199" Any
+    t =    86.37s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    86.38s     Find the "saved.199" Any
+    t =    86.58s     Check for interrupting elements affecting "saved.199" Button
+    t =    86.69s     Synthesize event
+    t =    87.03s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    88.95s Waiting 25.0s for "video.on" Any to exist
+    t =    90.01s     Checking `Expect predicate `existsNoRetry == 1` for object "video.on" Any`
+    t =    90.02s         Checking existence of `"video.on" Any`
+    t =    90.87s Added attachment named '12 saved video'
+    t =    90.88s Tear Down
+Test Case '-[TawnyWatchUITests.WatchTests testPostAndDownload]' passed (91.320 seconds).
+Test Case '-[TawnyWatchUITests.WatchTests testSaveAListAndListen]' started.
+    t =     0.00s Start Test at 2026-12-26 18:07:09.728
+    t =     0.07s Set Up
+    t =     0.08s Open app.tawny.viewer.watchkitapp
+    t =     0.08s     Launch app.tawny.viewer.watchkitapp
+    t =     0.08s         Terminate app.tawny.viewer.watchkitapp:11159
+2026-12-26 18:07:10.842 xcodebuild[6611:23922] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-26 18:07:10.842 xcodebuild[6611:23922] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     1.63s         Setting up automation session
+    t =     4.66s         Wait for app.tawny.viewer.watchkitapp to idle
+    t =     6.62s Waiting 15.0s for "card.200" Any to exist
+    t =     7.65s     Checking `Expect predicate `existsNoRetry == 1` for object "card.200" Any`
+    t =     7.65s         Checking existence of `"card.200" Any`
+    t =     7.88s Tap "more" Any
+    t =     7.88s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =     7.89s     Find the "more" Any
+    t =     7.97s     Check for interrupting elements affecting "more" Button
+    t =     8.06s     Synthesize event
+    t =     8.38s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =     9.26s Waiting 15.0s for "options.listen" Any to exist
+    t =    10.32s     Checking `Expect predicate `existsNoRetry == 1` for object "options.listen" Any`
+    t =    10.32s         Checking existence of `"options.listen" Any`
+    t =    11.92s Added attachment named '20 list options'
+    t =    11.92s Checking existence of `"save.10" Any`
+    t =    12.36s Find the "save.10" Any
+    t =    12.83s Checking existence of `"save.10" Any`
+    t =    13.26s Find the "save.10" Any
+    t =    13.72s Checking existence of `"save.10" Any`
+    t =    14.11s Find the "save.10" Any
+    t =    14.65s Checking existence of `"save.10" Any`
+    t =    15.10s Find the "save.10" Any
+    t =    15.58s Checking existence of `"save.10" Any`
+    t =    15.98s Find the "save.10" Any
+    t =    16.43s Checking existence of `"save.10" Any`
+    t =    16.83s Find the "save.10" Any
+    t =    17.26s Checking existence of `"save.10" Any`
+    t =    17.87s Find the "save.10" Any
+    t =    18.49s Checking existence of `"save.10" Any`
+    t =    19.09s Find the "save.10" Any
+    t =    19.67s Checking existence of `"save.10" Any`
+    t =    20.23s Find the "save.10" Any
+    t =    21.07s Checking existence of `"save.10" Any`
+    t =    21.66s Find the "save.10" Any
+    t =    22.75s Checking existence of `"save.10" Any`
+    t =    23.37s Find the "save.10" Any
+    t =    24.01s Checking existence of `"save.10" Any`
+    t =    24.58s Find the "save.10" Any
+    t =    25.07s Checking existence of `"save.10" Any`
+    t =    25.52s Find the "save.10" Any
+    t =    26.15s Checking existence of `"save.10" Any`
+    t =    26.72s Find the "save.10" Any
+    t =    27.35s Find the "save.10" Any
+    t =    27.93s Tap "save.10" Any
+    t =    27.93s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    27.93s     Find the "save.10" Any
+    t =    28.46s     Check for interrupting elements affecting "save.10" Button
+    t =    28.67s     Synthesize event
+    t =    29.01s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    29.08s Waiting 15.0s for "Save" Button to exist
+    t =    30.12s     Checking `Expect predicate `existsNoRetry == 1` for object "Save" Button`
+    t =    30.13s         Checking existence of `"Save" Button`
+    t =    31.48s Added attachment named '21 save ten posts'
+    t =    31.48s Tap "Save" Button
+    t =    31.48s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    31.48s     Find the "Save" Button
+    t =    31.76s     Check for interrupting elements affecting "Save" Button
+    t =    31.85s     Synthesize event
+    t =    32.19s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    32.69s Waiting 8.0s for "options" Any to not exist
+    t =    33.71s     Checking `Expect predicate `existsNoRetry == 0` for object "options" Any`
+    t =    33.71s         Checking existence of `"options" Any`
+    t =    34.01s Waiting 15.0s for "card.200" Any to exist
+    t =    35.07s     Checking `Expect predicate `existsNoRetry == 1` for object "card.200" Any`
+    t =    35.07s         Checking existence of `"card.200" Any`
+    t =    35.22s Swipe right Target Application 'app.tawny.viewer.watchkitapp'
+    t =    35.23s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    35.23s     Find the Target Application 'app.tawny.viewer.watchkitapp'
+    t =    35.27s     Check for interrupting elements affecting "Tawny" Application
+    t =    35.32s     Synthesize event
+    t =    35.77s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    35.98s Waiting 15.0s for "menu" Any to exist
+    t =    37.02s     Checking `Expect predicate `existsNoRetry == 1` for object "menu" Any`
+    t =    37.03s         Checking existence of `"menu" Any`
+    t =    37.22s Checking existence of `"menu.Downloads" Any`
+    t =    37.42s Find the "menu.Downloads" Any
+    t =    37.59s Checking existence of `"menu.Downloads" Button`
+    t =    37.72s Find the "menu.Downloads" Button
+    t =    37.89s Checking existence of `"menu.Downloads" Button`
+    t =    38.15s Find the "menu.Downloads" Button
+    t =    38.34s Checking existence of `"menu.Downloads" Button`
+    t =    38.49s Find the "menu.Downloads" Button
+    t =    38.71s Checking existence of `"menu.Downloads" Button`
+    t =    38.89s Find the "menu.Downloads" Button
+    t =    39.11s Checking existence of `"menu.Downloads" Button`
+    t =    39.28s Find the "menu.Downloads" Button
+    t =    39.46s Checking existence of `"menu.Downloads" Button`
+    t =    39.63s Find the "menu.Downloads" Button
+    t =    39.81s Checking existence of `"menu.Downloads" Button`
+    t =    40.01s Find the "menu.Downloads" Button
+    t =    40.20s Checking existence of `"menu.Downloads" Button`
+    t =    40.33s Find the "menu.Downloads" Button
+    t =    40.49s Checking existence of `"menu.Downloads" Button`
+    t =    40.64s Find the "menu.Downloads" Button
+    t =    40.79s Checking existence of `"menu.Downloads" Button`
+    t =    40.95s Find the "menu.Downloads" Button
+    t =    41.14s Checking existence of `"menu.Downloads" Button`
+    t =    41.37s Find the "menu.Downloads" Button
+    t =    41.66s Find the "menu.Downloads" Button
+    t =    41.97s Tap "menu.Downloads" Button
+    t =    41.97s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    41.97s     Find the "menu.Downloads" Button
+    t =    42.16s     Check for interrupting elements affecting "menu.Downloads" Button
+    t =    42.29s     Synthesize event
+    t =    42.60s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    42.74s Waiting 15.0s for "library.listen" Any to exist
+    t =    43.79s     Checking `Expect predicate `existsNoRetry == 1` for object "library.listen" Any`
+    t =    43.79s         Checking existence of `"library.listen" Any`
+    t =    43.95s Checking existence of `"saved.199" Any`
+    t =    44.13s Find the "saved.199" Any
+    t =    44.33s Checking existence of `"saved.199" Any`
+    t =    44.53s Find the "saved.199" Any
+    t =    44.69s Checking existence of `"saved.199" Any`
+    t =    44.85s Find the "saved.199" Any
+    t =    45.03s Checking existence of `"saved.199" Any`
+    t =    45.18s Find the "saved.199" Any
+    t =    45.37s Checking existence of `"saved.199" Any`
+    t =    45.55s Find the "saved.199" Any
+    t =    45.75s Checking existence of `"saved.199" Any`
+    t =    45.99s Find the "saved.199" Any
+    t =    46.20s Checking existence of `"saved.199" Any`
+    t =    46.42s Find the "saved.199" Any
+    t =    46.67s Checking existence of `"saved.199" Any`
+    t =    46.86s Find the "saved.199" Any
+    t =    47.06s Checking existence of `"saved.199" Any`
+    t =    47.25s Find the "saved.199" Any
+    t =    47.49s Checking existence of `"saved.199" Any`
+    t =    47.70s Find the "saved.199" Any
+    t =    47.96s Checking existence of `"saved.199" Any`
+    t =    48.17s Find the "saved.199" Any
+    t =    48.41s Checking existence of `"saved.199" Any`
+    t =    48.60s Find the "saved.199" Any
+    t =    48.77s Checking existence of `"saved.199" Any`
+    t =    48.98s Find the "saved.199" Any
+    t =    49.17s Checking existence of `"saved.199" Any`
+    t =    49.46s Find the "saved.199" Any
+    t =    49.68s Find the "saved.199" Any
+    t =    50.95s Added attachment named '22 ten downloads'
+    t =    50.95s Scrolling digital crown with rotation -3 and velocity 0.75
+    t =    60.15s Checking existence of `"library.listen" Any`
+    t =    60.32s Find the "library.listen" Any
+    t =    60.52s Checking existence of `"library.listen" Any`
+    t =    60.67s Find the "library.listen" Any
+    t =    60.81s Checking existence of `"library.listen" Any`
+    t =    60.91s Find the "library.listen" Any
+    t =    61.04s Checking existence of `"library.listen" Any`
+    t =    61.23s Find the "library.listen" Any
+    t =    61.42s Checking existence of `"library.listen" Any`
+    t =    61.62s Find the "library.listen" Any
+    t =    61.91s Checking existence of `"library.listen" Any`
+    t =    62.16s Find the "library.listen" Any
+    t =    62.43s Checking existence of `"library.listen" Any`
+    t =    62.78s Find the "library.listen" Any
+    t =    63.00s Checking existence of `"library.listen" Any`
+    t =    63.21s Find the "library.listen" Any
+    t =    63.49s Checking existence of `"library.listen" Any`
+    t =    63.88s Find the "library.listen" Any
+    t =    64.27s Checking existence of `"library.listen" Any`
+    t =    64.50s Find the "library.listen" Any
+    t =    64.74s Checking existence of `"library.listen" Any`
+    t =    64.94s Find the "library.listen" Any
+    t =    65.17s Checking existence of `"library.listen" Any`
+    t =    65.43s Find the "library.listen" Any
+    t =    65.71s Checking existence of `"library.listen" Any`
+    t =    65.94s Find the "library.listen" Any
+    t =    66.16s Checking existence of `"library.listen" Any`
+    t =    66.37s Find the "library.listen" Any
+    t =    66.56s Find the "library.listen" Any
+    t =    66.75s Tap "library.listen" Any
+    t =    66.75s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    66.77s     Find the "library.listen" Any
+    t =    66.95s     Check for interrupting elements affecting "library.listen" Button
+    t =    67.11s     Synthesize event
+    t =    67.44s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    68.36s Waiting 25.0s for "listen.on" Any to exist
+    t =    69.42s     Checking `Expect predicate `existsNoRetry == 1` for object "listen.on" Any`
+    t =    69.42s         Checking existence of `"listen.on" Any`
+    t =    71.03s Added attachment named '23 listen'
+    t =    71.04s Tap "listen.Next video" Any
+    t =    71.04s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    71.06s     Find the "listen.Next video" Any
+    t =    71.45s     Check for interrupting elements affecting "listen.Next video" Button
+    t =    71.68s     Synthesize event
+    t =    72.00s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    72.00s Waiting 25.0s for "listen.on" Any to exist
+    t =    73.02s     Checking `Expect predicate `existsNoRetry == 1` for object "listen.on" Any`
+    t =    73.02s         Checking existence of `"listen.on" Any`
+    t =    79.46s Waiting 25.0s for "listen.on" Any to exist
+    t =    80.51s     Checking `Expect predicate `existsNoRetry == 1` for object "listen.on" Any`
+    t =    80.52s         Checking existence of `"listen.on" Any`
+    t =    81.12s         Capturing element debug description
+    t =    81.53s     Checking `Expect predicate `existsNoRetry == 1` for object "listen.on" Any`
+    t =    81.53s         Checking existence of `"listen.on" Any`
+    t =    81.85s Tap "listen.Pause" Any
+    t =    81.85s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    81.86s     Find the "listen.Pause" Any
+    t =    82.22s     Check for interrupting elements affecting "listen.Pause" Button
+    t =    82.42s     Synthesize event
+    t =    82.74s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    82.75s Waiting 15.0s for "listen.Play" Any to exist
+    t =    83.78s     Checking `Expect predicate `existsNoRetry == 1` for object "listen.Play" Any`
+    t =    83.78s         Checking existence of `"listen.Play" Any`
+    t =    84.03s Swipe down Target Application 'app.tawny.viewer.watchkitapp'
+    t =    84.03s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    84.03s     Find the Target Application 'app.tawny.viewer.watchkitapp'
+    t =    84.10s     Check for interrupting elements affecting "Tawny" Application
+    t =    84.17s     Synthesize event
+    t =    84.62s     Wait for app.tawny.viewer.watchkitapp to idle
+    t =    85.08s Waiting 8.0s for "viewer" Any to not exist
+    t =    86.11s     Checking `Expect predicate `existsNoRetry == 0` for object "viewer" Any`
+    t =    86.11s         Checking existence of `"viewer" Any`
+    t =    86.44s Waiting 15.0s for "library.listen" Any to exist
+    t =    87.48s     Checking `Expect predicate `existsNoRetry == 1` for object "library.listen" Any`
+    t =    87.48s         Checking existence of `"library.listen" Any`
+    t =    87.77s Tear Down
+Test Case '-[TawnyWatchUITests.WatchTests testSaveAListAndListen]' passed (88.026 seconds).
+Test Suite 'WatchTests' passed at 2026-12-26 18:08:37.754.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 231.740 (231.753) seconds
+Test Suite 'TawnyWatchUITests.xctest' passed at 2026-12-26 18:08:37.755.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 231.740 (231.754) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 18:08:37.755.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 231.740 (231.756) seconds
+2026-12-26 18:08:38.896 xcodebuild[6611:23922] [MT] IDETestOperationsObserverDebug: 255.156 elapsed -- Testing started completed.
+2026-12-26 18:08:38.896 xcodebuild[6611:23922] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-26 18:08:38.896 xcodebuild[6611:23922] [MT] IDETestOperationsObserverDebug: 255.156 sec, +255.156 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/tawny/tawny/build/ui.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

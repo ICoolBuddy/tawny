@@ -1,0 +1,8 @@
+18:02:54 test testDownloadsShowSideBySide testPostAndDownload testSaveAListAndListen (load 288)
+** TEST BUILD SUCCEEDED **
+build: 77 s, exit 0
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[TawnyWatchUITests.WatchTests testDownloadsShowSideBySide]' passed (52.393 seconds).
+Test Case '-[TawnyWatchUITests.WatchTests testPostAndDownload]' passed (91.320 seconds).
+Test Case '-[TawnyWatchUITests.WatchTests testSaveAListAndListen]' passed (88.026 seconds).
+test: 275 s, exit 0
