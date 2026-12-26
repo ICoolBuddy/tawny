@@ -36,6 +36,12 @@ public struct Post: Codable, Identifiable, Hashable, Sendable {
     /// By category: "artist", "character", "species", "general" ...
     public var tags: [String: [String]]
     public var score: Int
+    /// The two parts of the score; `down` is negative or 0.
+    public var up = 0
+    public var down = 0
+    /// There are translations on the picture.
+    public var hasNotes = false
+    public var uploaderName: String?
     public var favourites: Int
     public var isFavourite: Bool
     /// 1, 0 or -1.
@@ -73,6 +79,26 @@ public struct Post: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// Posts are kept on the device. A version of the app that knows more about them has to read what an older one wrote, so only what a post cannot be without is required.
+extension Post {
+    private enum Key: String, CodingKey {
+        case id, createdAt, ext, size, duration, original, preview, sample, originalVideo, mp4s, rating, tags, score, up, down, hasNotes, uploaderName, favourites, isFavourite, vote, comments, isDeleted
+        case description, sources, pools, parent, children, uploader
+    }
+
+    public init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: Key.self)
+        func read<T: Decodable>(_ key: Key, _ missing: T) -> T { (try? box.decode(T.self, forKey: key)) ?? missing }
+        func maybe<T: Decodable>(_ key: Key) -> T? { try? box.decode(T.self, forKey: key) }
+        self.init(id: try box.decode(Int.self, forKey: .id), createdAt: maybe(.createdAt), ext: try box.decode(String.self, forKey: .ext), size: read(.size, 0), duration: maybe(.duration),
+                  original: try box.decode(Picture.self, forKey: .original), preview: maybe(.preview), sample: maybe(.sample), originalVideo: maybe(.originalVideo), mp4s: read(.mp4s, []),
+                  rating: read(.rating, .explicit), tags: read(.tags, [:]), score: read(.score, 0), up: read(.up, 0), down: read(.down, 0), hasNotes: read(.hasNotes, false),
+                  uploaderName: maybe(.uploaderName), favourites: read(.favourites, 0), isFavourite: read(.isFavourite, false), vote: read(.vote, 0), comments: read(.comments, 0),
+                  isDeleted: read(.isDeleted, false), description: read(.description, ""), sources: read(.sources, []), pools: read(.pools, []), parent: maybe(.parent),
+                  children: read(.children, []), uploader: maybe(.uploader))
+    }
+}
+
 /// What the site sends. Only a missing id or file block makes a post unreadable; the rest has a sensible empty value.
 struct RawPost: Decodable {
     struct Files: Decodable {
@@ -100,9 +126,10 @@ struct RawPost: Decodable {
         var video: Lenient<Movies>?
     }
     struct Stats: Decodable {
-        struct Score: Decodable { var total: Int? }
+        struct Score: Decodable { var total: Int?, up: Int?, down: Int? }
         var score: Score?, fav_count: Int?, is_favorited: Bool?, vote: Int?, comment_count: Int?
     }
+    struct Has: Decodable { var notes: Bool? }
     struct Flags: Decodable { var deleted: Bool? }
     struct Relations: Decodable { var parent_id: Int?, children: [Int]? }
 
@@ -111,6 +138,8 @@ struct RawPost: Decodable {
     var files: Files
     var stats: Stats?
     var flags: Flags?
+    var has: Lenient<Has>?
+    var uploader_name: String?
     var relationships: Relations?
     var pools: [Int]?
     var rating: Rating
@@ -130,7 +159,8 @@ struct RawPost: Decodable {
         return Post(id: id, createdAt: created_at.flatMap(SiteDate.parse), ext: files.meta.ext, size: files.meta.size ?? 0, duration: files.meta.duration,
                     original: files.original.picture ?? .init(url: files.original.url, width: 0, height: 0),
                     preview: files.preview?.value?.picture, sample: files.sample?.value?.picture, originalVideo: original, mp4s: mp4s, rating: rating, tags: tags,
-                    score: stats?.score?.total ?? 0, favourites: stats?.fav_count ?? 0, isFavourite: stats?.is_favorited ?? false, vote: stats?.vote ?? 0,
+                    score: stats?.score?.total ?? 0, up: stats?.score?.up ?? 0, down: stats?.score?.down ?? 0, hasNotes: has?.value?.notes ?? false, uploaderName: uploader_name,
+                    favourites: stats?.fav_count ?? 0, isFavourite: stats?.is_favorited ?? false, vote: stats?.vote ?? 0,
                     comments: stats?.comment_count ?? 0, isDeleted: flags?.deleted ?? false, description: description ?? "", sources: sources ?? [],
                     pools: pools ?? [], parent: relationships?.parent_id, children: relationships?.children ?? [], uploader: uploader_id)
     }
