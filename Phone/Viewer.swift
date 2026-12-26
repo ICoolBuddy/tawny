@@ -22,7 +22,7 @@ private struct ViewerCover: ViewModifier {
     @State private var next: Route?
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(item: $opened, onDismiss: { if let next { self.next = nil; navigator.path.append(next) } }) { one in
+        content.fullScreenCover(item: $opened, onDismiss: { if let next { self.next = nil; navigator.path.append(next) }; Door.shared.viewerClosed() }) { one in
             if let pictures, !isCalm {
                 Viewer(one) { next = $0; opened = nil }.navigationTransition(.zoom(sourceID: one.post.id, in: pictures))
             } else { Viewer(one) { next = $0; opened = nil } }
@@ -123,7 +123,10 @@ struct Viewer: View {
                     Button { play.togglePiP() } label: { round("pip.enter") }.accessibilityLabel("Picture in Picture").accessibilityIdentifier("video.pip")
                 }
             }
-            Menu { PostMenu(post: post) } label: { round("ellipsis") }.accessibilityLabel("More")
+            Menu {
+                if Playback.canListen(to: post) { Button("Sound only", systemImage: "headphones") { play.listen(to: list, first: post); Door.shared.waits = true; dismiss() } }
+                PostMenu(post: post)
+            } label: { round("ellipsis") }.accessibilityLabel("More").accessibilityIdentifier("viewer.more")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 14)
@@ -297,7 +300,12 @@ private struct VideoPage: View {
         }
         .task(id: shown?.id) {
             guard shown != nil else { return }
-            try? await Task.sleep(for: .milliseconds(900))
+            var time = 900
+            #if DEBUG
+            // The UI test looks about once a second and would miss it.
+            if Demo.isOn { time = 4000 }
+            #endif
+            try? await Task.sleep(for: .milliseconds(time))
             if !Task.isCancelled { shown = nil }
         }
     }

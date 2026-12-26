@@ -70,6 +70,8 @@ struct Root: View {
     /// The large view opened again from the small player above the tabs.
     @State private var opened: Opened?
     @State private var next: Route?
+    @ObservedObject private var door = Door.shared
+    @ObservedObject private var play = Playback.shared
 
     /// The tab that is open: where the post is pushed after the large view closes.
     private var active: Navigator {
@@ -94,18 +96,21 @@ struct Root: View {
             // On iOS 27 the search tab is a normal tab and its field hides under the title until pulled down.
             // Tapping it starts a search at once, with the field in the tab bar where the thumb is.
             .tabViewSearchActivation(.searchTabSelection)
-            .tabViewBottomAccessory { MiniPlayer { showPlayer() } }
+            .tabViewBottomAccessory(isEnabled: play.post != nil) { MiniPlayer { showPlayer() } }
             // Another account: nothing of the last one stays open.
             .id(session.name)
             .overlay(alignment: .top) { Notice() }
-            .fullScreenCover(item: $opened, onDismiss: { if let next { self.next = nil; active.path.append(next) } }) { one in
+            .fullScreenCover(item: $opened, onDismiss: { if let next { self.next = nil; active.path.append(next) }; door.viewerClosed() }) { one in
                 Viewer(one) { route in next = route; opened = nil }
             }
+            .fullScreenCover(isPresented: $door.isOpen, onDismiss: { if door.wantsPicture { door.wantsPicture = false; showPicture() } }) { ListenPage() }
         } else { NavigationStack { SignInView(isFirst: true) }.tint(.amber) }
     }
 
-    /// Back to the video that goes on in the small player.
-    private func showPlayer() {
+    /// Back to what goes on in the small player.
+    private func showPlayer() { if Playback.shared.listens { door.isOpen = true } else { showPicture() } }
+
+    private func showPicture() {
         guard let post = Playback.shared.post else { return }
         let list = Playback.shared.list ?? FeedModel(feed: nil)
         opened = Opened(post: post, list: list)

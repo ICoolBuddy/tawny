@@ -8,6 +8,15 @@ import UIKit
 /// Files that play must not be cleared away.
 enum Player { @MainActor static var files: Set<String> = [] }
 
+/// How far the video is. Apart from `Playback`: it changes five times a second, and only the bars and clocks shall be drawn again for it. An open menu that is drawn again cannot be tapped.
+@MainActor
+final class PlayTime: ObservableObject {
+    @Published fileprivate(set) var position: Double = 0
+    @Published fileprivate(set) var length: Double = 0
+    /// How much of the video has arrived, for the bar behind the timeline.
+    @Published fileprivate(set) var buffered: Double = 0
+}
+
 /// The video that is on, on screen or only in the ears. Shared by every page: the large view, the
 /// small player above the tabs, and the lock screen go on with the same one.
 @MainActor
@@ -19,12 +28,20 @@ final class Playback: ObservableObject {
     /// Started, or waiting for a connection: what the button says "Pause" to.
     @Published private(set) var isPlaying = false
     @Published private(set) var isLoading = false
-    @Published private(set) var position: Double = 0
-    @Published private(set) var length: Double = 0
-    /// How much of the video has arrived, for the bar behind the timeline.
-    @Published private(set) var buffered: Double = 0
+    let time = PlayTime()
+    private(set) var position: Double { get { time.position } set { if newValue != time.position { time.position = newValue } } }
+    private(set) var length: Double { get { time.length } set { if newValue != time.length { time.length = newValue } } }
+    private var buffered: Double { get { time.buffered } set { if newValue != time.buffered { time.buffered = newValue } } }
     @Published private(set) var failed: String?
     @Published private(set) var canPiP = false
+    /// Only the sound: from one video with sound to the next, in the order of `queue`.
+    @Published private(set) var listens = false
+    @Published private(set) var queue: PlayQueue?
+    /// When it stops by itself.
+    enum Sleep: Equatable { case off, minutes(Int, until: Date), endOfVideo }
+    @Published private(set) var sleep = Sleep.off
+    /// Videos in a row that could not be played while only listening.
+    private var broken = 0
     @Published var isMuted = false { didSet { player.isMuted = isMuted; nowPlaying() } }
 
     /// The list the video came from: the next and previous videos of it, and back to the large view.
@@ -55,11 +72,18 @@ final class Playback: ObservableObject {
     /// Shows this post. The same post goes on where it is; another one begins from its remembered place.
     func open(_ post: Post, in list: FeedModel? = nil) {
         if let list { self.list = list }
+        if listens {
+            // The picture again: the same video goes on where it is, in the size for the screen.
+            let place = self.post?.id == post.id ? position : nil
+            listens = false
+            queue = nil
+            return load(post, at: place)
+        }
         if self.post?.id == post.id, failed == nil { return }
         load(post)
     }
 
-    private func load(_ post: Post) {
+    private func load(_ post: Post, at second: Double? = nil) {
         self.post = post
         failed = nil
         isLoading = true
@@ -79,7 +103,7 @@ final class Playback: ObservableObject {
         if let playingFile { Player.files.remove(playingFile); self.playingFile = nil }
         let saved = Library.shared.file(for: post)
         let side = UserDefaults.standard.integer(forKey: Prefs.streamSide)
-        guard let source = saved ?? post.stream(shortSide: side > 0 ? side : 720)?.url else {
+        guard let source = saved ?? post.stream(shortSide: listens ? 1 : side > 0 ? side : 720)?.url else {
             isLoading = false
             failed = "No video to play"
             player.replaceCurrentItem(with: nil)
@@ -92,7 +116,7 @@ final class Playback: ObservableObject {
         state = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             Task { @MainActor in
                 guard let self, self.post?.id == id else { return }
-                if item.status == .readyToPlay { self.isLoading = false }
+                if item.status == .readyToPlay { self.isLoading = false; self.broken = 0 }
                 if item.status == .failed { self.fail() }
             }
         }
@@ -103,7 +127,7 @@ final class Playback: ObservableObject {
         player.replaceCurrentItem(with: item)
         player.isMuted = isMuted
         player.actionAtItemEnd = .none
-        if let place = Places.of(post) {
+        if let place = second ?? Places.of(post) {
             position = place
             item.seek(to: CMTime(seconds: place, preferredTimescale: 600), completionHandler: nil)
         }
@@ -119,6 +143,11 @@ final class Playback: ObservableObject {
         isPlaying = false
         naming?.cancel()
         nowPlaying()
+        // Nobody looks: the next one, but not for ever when there is no connection.
+        if listens, broken < 3, (queue?.order.count ?? 0) > 1 {
+            broken += 1
+            step(1)
+        }
     }
 
     /// Swiped away from in the large view: it stops and leaves nothing behind.
@@ -145,6 +174,10 @@ final class Playback: ObservableObject {
         length = 0
         buffered = 0
         interrupted = false
+        listens = false
+        queue = nil
+        sleep = .off
+        player.volume = 1
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
     }
@@ -195,6 +228,10 @@ final class Playback: ObservableObject {
     func step(_ by: Int) {
         guard let post else { return }
         if by < 0, position > 3 { return replay() }
+        if listens {
+            if by > 0 { queue?.next() } else { queue?.previous() }
+            return showQueued()
+        }
         guard let list, let next = neighbour(of: post, in: list, by: by) else { return }
         if next.id == post.id { replay() } else { load(next) }
     }
@@ -212,6 +249,11 @@ final class Playback: ObservableObject {
 
     private func ended() {
         guard let post else { return }
+        if sleep == .endOfVideo { seek(to: 0); return fallAsleep() }
+        if listens {
+            if queue?.ended() != nil { showQueued() } else { seek(to: 0); pause() }
+            return
+        }
         if UserDefaults.standard.string(forKey: Prefs.atEnd) == "next", let list, let next = neighbour(of: post, in: list, by: 1), next.id != post.id {
             load(next)
         } else {
@@ -220,6 +262,78 @@ final class Playback: ObservableObject {
     }
 
     private func remember() { if let post, length >= 120 { Places.set(post, position, of: length) } }
+
+    // MARK: Only the sound
+
+    static func canListen(to post: Post) -> Bool { post.kind == .video && post.hasSound }
+
+    /// The videos with sound of a list, one after the other. The one that is on goes on where it is.
+    func listen(to list: FeedModel, first: Post? = nil, shuffles: Bool = false) {
+        guard let queue = PlayQueue(list.posts.filter(Self.canListen).map(\.id), first: first?.id, shuffles: shuffles), let next = list.posts.first(where: { $0.id == queue.current }) else { return }
+        let place = post?.id == next.id ? position : nil
+        self.list = list
+        self.queue = queue
+        listens = true
+        isMuted = false
+        load(next, at: place)
+        fill()
+    }
+
+    /// Of the list, in the order they come.
+    var upcoming: [Post] { posts(queue?.upcoming ?? []) }
+    var queued: [Post] { posts(queue?.order ?? []) }
+    private func posts(_ ids: [Int]) -> [Post] {
+        let all = Dictionary((list?.posts ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ids.compactMap { all[$0] }
+    }
+
+    func go(to id: Int) { queue?.go(to: id); showQueued() }
+    func move(_ id: Int, before other: Int?) { queue?.move(id, before: other) }
+    func shuffle() { if let on = queue?.shuffles { queue?.shuffle(!on) } }
+    func changeRepeat() { if let again = queue?.again { queue?.again = again == .all ? .one : again == .one ? .off : .all } }
+
+    private func showQueued() {
+        guard let queue, let next = list?.posts.first(where: { $0.id == queue.current }) else { return }
+        if next.id == post?.id { replay() } else { load(next) }
+        fill()
+    }
+
+    /// The rest of the list is asked for before the last video is over: between two videos in the background there is no time for it.
+    private func fill() {
+        guard let list, let queue, queue.upcoming.count < 3, list.hasMore else { return }
+        Task {
+            for _ in 0..<4 where list.hasMore && (self.queue?.upcoming.count ?? 3) < 3 {
+                await list.more()
+                guard listens, self.list === list else { return }
+                _ = self.queue?.change(to: list.posts.filter(Self.canListen).map(\.id))
+            }
+        }
+    }
+
+    /// 10, 20, 30 minutes, the end of this video, off.
+    func nextSleep() {
+        switch sleep {
+        case .off: sleep = .minutes(10, until: Date().addingTimeInterval(600))
+        case .minutes(10, _): sleep = .minutes(20, until: Date().addingTimeInterval(1200))
+        case .minutes(20, _): sleep = .minutes(30, until: Date().addingTimeInterval(1800))
+        case .minutes: sleep = .endOfVideo
+        case .endOfVideo: sleep = .off
+        }
+        player.volume = 1
+    }
+
+    /// Quieter for the last ten seconds, then silent.
+    private func watchSleep() {
+        guard case .minutes(_, let until) = sleep else { return }
+        let left = until.timeIntervalSinceNow
+        if left <= 0 { fallAsleep() } else if left < 10 { player.volume = Float(left / 10) }
+    }
+
+    private func fallAsleep() {
+        sleep = .off
+        pause()
+        player.volume = 1
+    }
 
     // MARK: Picture in Picture
 
@@ -267,6 +381,7 @@ final class Playback: ObservableObject {
         }
         if item.status == .failed, failed == nil { fail() }
         if item.status == .readyToPlay, isLoading { isLoading = false }
+        watchSleep()
         if Date().timeIntervalSince(namedAt) > 5 { namedAt = Date(); nowPlaying() }
     }
 
@@ -356,8 +471,12 @@ enum Orientation {
     static func turn(_ mask: UIInterfaceOrientationMask, then: UIInterfaceOrientationMask? = nil) {
         allowed = then ?? mask
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive }) ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask))
-        scene.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        // First everybody has to hear what is allowed now, also the pages on top; only then can it be asked for.
+        for window in scene.windows {
+            var page = window.rootViewController
+            while let one = page { one.setNeedsUpdateOfSupportedInterfaceOrientations(); page = one.presentedViewController }
+        }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { Log.add("turning: \($0.localizedDescription)") }
     }
 }
 

@@ -27,7 +27,12 @@ final class PhoneTests: XCTestCase {
         let result = XCTWaiter().wait(for: [met], timeout: 10)
         XCTAssertEqual(result, .completed, "\(id) never said \(label)", line: line)
     }
-    private func tab(_ name: String) { app.tabBars.buttons[name].firstMatch.tap() }
+    private func tab(_ name: String) {
+        // After scrolling down only the tab that is on is left, small; a tap on it brings the others back.
+        let wanted = app.tabBars.buttons[name].firstMatch
+        for _ in 0..<4 where !(wanted.exists && wanted.isHittable) { app.tabBars.buttons.firstMatch.tap(); sleep(2) }
+        wanted.tap()
+    }
     private func back() { app.navigationBars.buttons.firstMatch.tap() }
 
     private func reach(_ id: String, line: UInt = #line) {
@@ -130,6 +135,76 @@ final class PhoneTests: XCTestCase {
         thing("viewer.close").tap()
         gone("viewer")
         gone("mini.player")
+    }
+
+    func testListen() {
+        launch()
+        wait("card.200")
+        thing("more").tap()
+        XCTAssertTrue(app.buttons["Listen"].waitForExistence(timeout: 5), "no way to listen")
+        app.buttons["Listen"].tap()
+        wait("listen.toggle")
+        says("listen.toggle", "Pause")
+        sleep(1)
+        shot("151 sound only")
+        thing("listen.shuffle").tap()
+        thing("listen.sleep").tap()
+        says("listen.sleep", "Sleep timer, 10 min")
+        thing("listen.toggle").tap()
+        says("listen.toggle", "Play")
+        shot("152 sound only, shuffled, paused")
+        thing("listen.next").tap()
+        says("listen.toggle", "Pause")
+        thing("listen.close").tap()
+        wait("mini.player")
+        sleep(1)
+        shot("153 small player, sound only")
+        thing("mini.player").tap()
+        wait("listen.eye")
+        thing("listen.eye").tap()
+        wait("viewer")
+        says("video.toggle", "Pause")
+        shot("154 the picture again")
+        thing("viewer.more").tap()
+        XCTAssertTrue(app.buttons["Sound only"].waitForExistence(timeout: 5), "no way back to the sound")
+        app.buttons["Sound only"].tap()
+        wait("listen.toggle")
+    }
+
+    /// Three saved posts: another order, choosing by tapping and by sliding, removing two of them.
+    func testLibrary() {
+        launch()
+        for id in ["save.200", "save.199", "save.198"] { wait("card.200"); reach(id); thing(id).tap() }
+        tab("Library")
+        wait("saved.200")
+        wait("saved.198")
+        sleep(2)
+        shot("161 library")
+        thing("library.choose").tap()
+        wait("library.remove")
+        XCTAssertFalse(thing("library.remove").isEnabled, "nothing is chosen yet")
+        let tiles = ["saved.200", "saved.199", "saved.198"].map(thing).sorted { $0.frame.minX < $1.frame.minX }
+        func chosen(_ wanted: [Bool], _ problem: String) {
+            for _ in 0..<8 where tiles.map(\.isSelected) != wanted { sleep(1) }
+            XCTAssertEqual(tiles.map(\.isSelected), wanted, problem)
+        }
+        tiles[0].tap()
+        chosen([true, false, false], "a tap does not choose this one alone")
+        tiles[0].tap()
+        chosen([false, false, false], "a second tap does not take back")
+        func middle(_ tile: XCUIElement) -> XCUICoordinate { tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) }
+        middle(tiles[0]).press(forDuration: 0.05, thenDragTo: middle(tiles[1]))
+        chosen([true, true, false], "sliding chose something else")
+        XCTAssertTrue(app.navigationBars["2 chosen"].exists, "the title does not count")
+        shot("162 two chosen")
+        let left = tiles[2].identifier, away = tiles[0].identifier
+        thing("library.remove").tap()
+        XCTAssertTrue(app.buttons["Remove"].firstMatch.waitForExistence(timeout: 5), "it does not ask")
+        sleep(1)
+        shot("163 asks before removing")
+        app.buttons["Remove"].firstMatch.tap()
+        gone(away)
+        wait(left)
     }
 
     func testOtherTabs() {

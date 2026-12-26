@@ -42,22 +42,28 @@ struct RoutePicker: UIViewRepresentable {
 
 /// Elapsed and left, and the bar that is dragged to scrub. While a finger is on it, the time under the thumb is shown.
 struct Timeline: View {
-    @ObservedObject var play: Playback
+    let play: Playback
+    @ObservedObject private var time: PlayTime
     @State private var drag: Double?
 
+    init(play: Playback) {
+        self.play = play
+        _time = ObservedObject(wrappedValue: play.time)
+    }
+
     var body: some View {
-        let total = max(play.length, 0.001)
-        let shown = drag.map { $0 * max(play.length, 0) } ?? play.position
-        let left = max(0, play.length - shown)
+        let total = max(time.length, 0.001)
+        let shown = drag.map { $0 * max(time.length, 0) } ?? time.position
+        let left = max(0, time.length - shown)
         GeometryReader { space in
             let width = max(1, space.size.width)
             let played = CGFloat(min(1, max(0, shown / total)))
-            let here = CGFloat(min(1, max(0, play.buffered)))
+            let here = CGFloat(min(1, max(0, time.buffered)))
             VStack(spacing: 2) {
                 HStack(spacing: 4) {
                     Text(clock(shown)).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Color.words)
                     Spacer(minLength: 0)
-                    Text(left > 0.5 ? "-" + clock(left) : clock(play.length)).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Color.wordsSecond)
+                    Text(left > 0.5 ? "-" + clock(left) : clock(time.length)).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Color.wordsSecond)
                 }
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.18)).frame(height: 4)
@@ -70,7 +76,7 @@ struct Timeline: View {
                 .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { value in
                     drag = Double(min(1, max(0, value.location.x / width)))
                 }.onEnded { _ in
-                    if let target = drag { play.seek(to: target * play.length) }
+                    if let target = drag { play.seek(to: target * time.length) }
                     drag = nil
                 })
             }
@@ -78,7 +84,7 @@ struct Timeline: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Timeline")
-        .accessibilityValue("\(clock(play.position)) of \(clock(play.length))")
+        .accessibilityValue("\(clock(time.position)) of \(clock(time.length))")
         .accessibilityAdjustableAction { direction in
             switch direction { case .increment: play.skip(10); case .decrement: play.skip(-10); @unknown default: break }
         }
@@ -150,7 +156,7 @@ struct VideoControls: View {
     var body: some View {
         HStack(spacing: 3) {
             PlayButton(play: play)
-            Timeline(play: play).frame(maxWidth: .infinity).frame(height: 48).pane(.all, Color.paneHigh, corner: 16)
+            Timeline(play: play).padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 48).pane(.all, Color.paneHigh, corner: 16)
             MuteButton(post: post, play: play)
             RotateButton(size: 48)
         }
@@ -167,7 +173,7 @@ struct WideBar: View {
             skip("gobackward.10", "Back 10 seconds", -10)
             PlayButton(play: play, width: 60)
             skip("goforward.10", "Forward 10 seconds", 10)
-            Timeline(play: play).frame(maxWidth: .infinity).frame(height: 48).pane(.all, Color.paneHigh, corner: 16)
+            Timeline(play: play).padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 48).pane(.all, Color.paneHigh, corner: 16)
             MuteButton(post: post, play: play, width: 44)
             RotateButton(size: 44)
         }
@@ -196,7 +202,7 @@ struct MiniPlayer: View {
                             .frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(post.artists.first.map(readable) ?? "Video").font(.subheadline.weight(.semibold)).foregroundStyle(Color.words).lineLimit(1)
-                            Text(play.failed ?? (play.isPlaying ? "Playing" : "Paused")).font(.caption).foregroundStyle(Color.wordsSecond).lineLimit(1)
+                            Text(play.failed ?? (play.listens ? "Sound only" : play.isPlaying ? "Playing" : "Paused")).font(.caption).foregroundStyle(Color.wordsSecond).lineLimit(1)
                         }
                         Spacer(minLength: 4)
                     }

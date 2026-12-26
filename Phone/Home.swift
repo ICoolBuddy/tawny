@@ -98,9 +98,18 @@ struct ListMenu: View {
         return text
     }
 
+    /// The videos with sound of this list, without their picture.
+    private func listen() async {
+        let answered = await model.load { model.posts.contains(where: Playback.canListen) }
+        guard model.posts.contains(where: Playback.canListen) else { session.notice = answered ? "No videos with sound here." : "No connection. Try again."; return }
+        Playback.shared.listen(to: model)
+        Door.shared.isOpen = true
+    }
+
     var body: some View {
         Menu {
             Picker("Show only", selection: Binding { model.only } set: { model.show(only: $0) }) { ForEach(Only.allCases, id: \.self) { Text($0.word).tag($0) } }.pickerStyle(.menu)
+            Button("Listen", systemImage: "headphones") { Task { await listen() } }
             if let feed = model.feed {
                 let on = lists.timelines.contains(feed)
                 Button(on ? "Take off Home" : "Keep in Home", systemImage: on ? "rectangle.stack.badge.minus" : "rectangle.stack.badge.plus") { lists.change { if on { $0.remove(feed.key) } else { $0.add(.init(feed, title)) } } }

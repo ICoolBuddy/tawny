@@ -1,64 +1,6 @@
 import SwiftUI
 import TawnyKit
 
-// MARK: Library
-
-/// Everything saved on this iPhone.
-struct LibraryView: View {
-    @ObservedObject private var library = Library.shared
-    @State private var kind = Only.all
-    @State private var opened: Opened?
-    @Namespace private var pictures
-
-    var body: some View {
-        let entries = library.shelf.newest.filter { kind.shows($0.post) }
-        ScrollView {
-            LazyVStack(spacing: 3) {
-                if library.isEmpty { empty } else {
-                    Choice(options: [(Only.all, "All"), (.pictures, "Pictures"), (.video, "Video")], value: $kind).padding(.bottom, 6)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 3), spacing: 3) {
-                        ForEach(entries) { entry in
-                            Button {
-                                let list = FeedModel(feed: nil)
-                                list.show(entries.filter { $0.file != nil }.map(\.post))
-                                opened = Opened(post: entry.post, list: list)
-                            } label: { tile(entry) }
-                            .disabled(entry.file == nil)
-                            .contextMenu { NavigationLink(value: Route.post(entry.post)) { Label("Open post", systemImage: "text.below.photo") }; Button("Remove", systemImage: "trash", role: .destructive) { library.remove(entry.post) } }
-                            .accessibilityIdentifier("saved.\(entry.id)")
-                        }
-                    }
-                    Text("\(library.shelf.items.count == 1 ? "1 post" : "\(library.shelf.items.count) posts"), \(megabytes(library.bytes))").font(.footnote).foregroundStyle(Color.wordsSecond).padding(.top, 14)
-                }
-            }
-            .padding(.horizontal, 8).padding(.bottom, 30)
-        }
-        .background(Color.black).buttonStyle(.safe)
-        .navigationTitle("Library")
-        .viewer($opened, from: pictures)
-    }
-
-    private var empty: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "arrow.down.to.line").font(.system(size: 40, weight: .semibold)).foregroundStyle(Color.amber)
-            Text("Nothing saved yet").font(.title3.weight(.bold))
-            Text("Tap Save below a post. It stays here, also without a connection.").foregroundStyle(Color.wordsSecond).multilineTextAlignment(.center)
-        }
-        .foregroundStyle(Color.words).padding(.top, 140).padding(.horizontal, 30)
-    }
-
-    private func tile(_ entry: Library.Entry) -> some View {
-        let part = entry.file != nil ? 1 : library.progress[entry.id] ?? 0
-        return Color.clear.aspectRatio(0.82, contentMode: .fit)
-            .overlay { PostPicture(post: entry.post, url: library.poster(for: entry.post), pixels: 420).opacity(entry.file == nil ? 0.45 : 1) }
-            .overlay(alignment: .bottom) { if entry.file == nil { GeometryReader { space in Color.amber.opacity(0.35).frame(height: space.size.height * part).frame(maxHeight: .infinity, alignment: .bottom) } } }
-            .overlay(alignment: .bottomTrailing) { Badge(post: entry.post, isSaved: false) }
-            .overlay { if let problem = entry.problem { Text(problem).font(.caption.weight(.semibold)).multilineTextAlignment(.center).foregroundStyle(Color.warn).padding(6) } }
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .matchedTransitionSource(id: entry.id, in: pictures)
-    }
-}
-
 // MARK: Search
 
 struct SearchView: View {

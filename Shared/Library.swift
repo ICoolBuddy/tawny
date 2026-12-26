@@ -42,6 +42,12 @@ final class Library: ObservableObject {
     }()
 
     private init() {
+        #if DEBUG && os(iOS)
+        // Each test begins with an empty library.
+        if Demo.isOn, !UserDefaults.standard.bool(forKey: "TawnyDemoKeeps") {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: Self.folder.path)) ?? [] { try? FileManager.default.removeItem(at: Self.folder.appending(path: name)) }
+        }
+        #endif
         read()
         list.show(shelf.posts(shelf.alone))
     }
@@ -106,7 +112,8 @@ final class Library: ObservableObject {
     func add(_ posts: [Post]) { change { $0.save(posts, at: Date()) }; goOn() }
     func add(_ post: Post) { add([post]) }
     func add(comic id: Int, _ title: String, _ posts: [Post]) { change { $0.save(comic: id, title, posts, at: Date()) }; goOn() }
-    func remove(_ post: Post) { change { $0.erase([post.id]) } }
+    func remove(_ post: Post) { remove([post]) }
+    func remove(_ posts: [Post]) { change { $0.erase(Set(posts.map(\.id))) } }
     func remove(comic id: Int) { change { $0.remove(comic: id) } }
     func removeFromList(_ posts: Set<Int>) { change { $0.remove(posts) } }
 
