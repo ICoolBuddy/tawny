@@ -24,7 +24,8 @@ final class PhoneTests: XCTestCase {
     private func gone(_ id: String, line: UInt = #line) { XCTAssertTrue(thing(id).waitForNonExistence(timeout: 8), "\(id) is still there", line: line) }
     private func says(_ id: String, _ label: String, line: UInt = #line) {
         let met = expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: thing(id))
-        wait(for: [met], timeout: 10, line: line)
+        let result = XCTWaiter().wait(for: [met], timeout: 10)
+        XCTAssertEqual(result, .completed, "\(id) never said \(label)", line: line)
     }
     private func tab(_ name: String) { app.tabBars.buttons[name].firstMatch.tap() }
     private func back() { app.navigationBars.buttons.firstMatch.tap() }
