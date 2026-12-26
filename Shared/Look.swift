@@ -158,6 +158,9 @@ struct Outer: OptionSet {
 }
 
 extension View {
+    /// Cuts a picture to its frame, also for the finger: what hangs over is not seen, but would take the taps meant for its neighbour.
+    func cut(_ shape: some Shape) -> some View { clipShape(shape).contentShape(shape) }
+
     func pane(_ outer: Outer = .all, _ fill: some ShapeStyle = Color.pane, corner: CGFloat = Outer.big) -> some View {
         background(fill, in: outer.shape(corner)).clipShape(outer.shape(corner)).contentShape(outer.shape(corner))
     }

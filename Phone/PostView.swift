@@ -170,7 +170,7 @@ private struct MoreLike: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 3) {
                     ForEach(posts) { one in
-                        NavigationLink(value: Route.post(one)) { Color.clear.frame(width: 112, height: 132).overlay { PostPicture(post: one, pixels: 420) }.clipShape((one.id == posts.first?.id ? Outer.left : []).shape()) }
+                        NavigationLink(value: Route.post(one)) { Color.clear.frame(width: 112, height: 132).overlay { PostPicture(post: one, pixels: 420) }.cut((one.id == posts.first?.id ? Outer.left : []).shape()) }
                             .accessibilityLabel(one.kind == .video ? "Video" : "Picture")
                     }
                     NavigationLink(value: Route.feed(feed, name)) { Text("All").font(.body.weight(.semibold)).foregroundStyle(Color.amber).frame(width: 84, height: 132).pane(.right) }

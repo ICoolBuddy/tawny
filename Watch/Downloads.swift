@@ -79,7 +79,7 @@ struct LibraryView: View {
                     .padding(.horizontal, 5).padding(.vertical, 2).background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 6)).padding(4)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 9))
+            .cut(RoundedRectangle(cornerRadius: 9))
             .animation(.linear(duration: 0.3), value: part)
     }
 

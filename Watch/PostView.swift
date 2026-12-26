@@ -219,7 +219,7 @@ private struct MoreLike: View {
             HStack(spacing: 2) {
                 ForEach(posts.prefix(3).indices, id: \.self) { at in
                     NavigationLink(value: Route.post(posts[at])) {
-                        Color.clear.frame(maxWidth: .infinity).frame(height: 58).overlay { PostPicture(post: posts[at], pixels: 150) }.clipShape((at == 0 ? Outer.left : []).shape())
+                        Color.clear.frame(maxWidth: .infinity).frame(height: 58).overlay { PostPicture(post: posts[at], pixels: 150) }.cut((at == 0 ? Outer.left : []).shape())
                     }
                     .accessibilityLabel(posts[at].kind == .video ? "Video" : "Picture")
                     .accessibilityIdentifier("more.\(posts[at].id)")
