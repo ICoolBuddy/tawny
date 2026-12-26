@@ -91,6 +91,9 @@ struct Root: View {
             }
             .tint(.amber)
             .tabBarMinimizeBehavior(.onScrollDown)
+            // On iOS 27 the search tab is a normal tab and its field hides under the title until pulled down.
+            // Tapping it starts a search at once, with the field in the tab bar where the thumb is.
+            .tabViewSearchActivation(.searchTabSelection)
             .tabViewBottomAccessory { MiniPlayer { showPlayer() } }
             // Another account: nothing of the last one stays open.
             .id(session.name)
