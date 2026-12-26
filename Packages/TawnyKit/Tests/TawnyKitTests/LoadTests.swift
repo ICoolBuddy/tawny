@@ -2,6 +2,66 @@ import XCTest
 @testable import TawnyKit
 
 final class LoadTests: XCTestCase {
+    /// A made-up server with a file of 1000 bytes, and one that misbehaves at some places.
+    func testARoundOfPieces() async throws {
+        let file = Data((0..<1000).map { UInt8($0 % 251) }), three: [Range<Int64>] = [100..<200, 200..<300, 300..<400]
+        func round(_ bad: [Int64: Int] = [:], short: Int64? = nil) async -> Round {
+            await Round.ask(three) { range in
+                // The first one answers last.
+                try await Task.sleep(nanoseconds: UInt64(400 - range.lowerBound) * 50_000)
+                if let status = bad[range.lowerBound] {
+                    if status == 0 { throw URLError(.timedOut) }
+                    return .init(status: status, range: nil, data: status == 200 ? file : Data())
+                }
+                let end = range.lowerBound == short ? range.upperBound - 40 : range.upperBound
+                return .init(status: 206, range: ContentRange("bytes \(range.lowerBound)-\(end - 1)/1000"), data: file[Int(range.lowerBound)..<Int(end)])
+            }
+        }
+        func joined(_ round: Round) -> Data { round.pieces.reduce(Data(), +) }
+
+        let good = await round()
+        XCTAssertEqual(joined(good), file[100..<400])
+        XCTAssertEqual(good.total, 1000)
+        XCTAssertFalse(good.isCrowded || good.hasBreak)
+
+        // Nothing behind a gap may be used.
+        let middle = await round([200: 0])
+        XCTAssertEqual(joined(middle), file[100..<200])
+        XCTAssertTrue(middle.hasBreak)
+        guard case .more = middle.end else { return XCTFail("what came is worth going on with") }
+        let short = await round(short: 200)
+        XCTAssertEqual(joined(short), file[100..<260])
+
+        let first = await round([100: 0])
+        XCTAssertEqual(first.bytes, 0)
+        guard case .broken = first.end else { return XCTFail("broken") }
+
+        let crowded = await round([200: 429, 300: 503])
+        XCTAssertEqual(crowded.bytes, 100)
+        XCTAssertTrue(crowded.isCrowded)
+
+        guard case .whole(let all) = await round([100: 200]).end else { return XCTFail("whole") }
+        XCTAssertEqual(all, file)
+        guard case .tooFar = await round([100: 416]).end else { return XCTFail("too far") }
+        guard case .gone = await round([100: 404]).end else { return XCTFail("gone") }
+    }
+
+    func testSeveralPiecesAtOnce() {
+        var steps = Steps()
+        let mega: Int64 = 1_048_576
+        XCTAssertEqual(steps.next(done: 0, total: 0, count: 3), [0..<mega])
+        XCTAssertEqual(steps.next(done: 10, total: 2 * mega, count: 3), [10..<(mega + 10), (mega + 10)..<(2 * mega)])
+        XCTAssertEqual(steps.next(done: 5, total: 6, count: 3), [5..<6])
+        // Not what the system loads already.
+        XCTAssertEqual(steps.next(done: 0, total: 40 * mega, count: 3, taken: [16 * mega, mega + 7]), [0..<mega, mega..<(mega + 7)])
+        XCTAssertEqual(steps.next(done: 5, total: 40 * mega, count: 1, taken: [0, 5]), [5..<(mega + 5)])
+        // Fast: larger ones, up to a limit. Slow: smaller ones, so that a break costs little.
+        for _ in 0..<5 { steps.loaded(12 * mega, in: 1, count: 3) }
+        XCTAssertEqual(steps.next(done: 0, total: 100 * mega, count: 1), [0..<(4 * mega)])
+        for _ in 0..<9 { steps.loaded(mega / 10, in: 1, count: 3) }
+        XCTAssertEqual(steps.next(done: 0, total: 100 * mega, count: 1), [0..<(mega / 2)])
+    }
+
     private func post(_ id: Int, _ ext: String = "png", sample: Bool = true, width: Int = 256, size: Int = 900_000) -> Post {
         func picture(_ name: String, _ width: Int) -> Post.Picture {
             Post.Picture(url: URL(string: "https://example.org/\(name)\(id).jpg"), width: width, height: 300, webp: URL(string: "https://example.org/\(name)\(id).webp"))
@@ -37,6 +97,28 @@ final class LoadTests: XCTestCase {
         scroll.see([19], at: at(63))
         XCTAssertFalse(scroll.isForward)
         XCTAssertEqual(names(LoadPlan.ahead(posts, scroll, fast, webp: false), .aheadLarge), ["s18", "s17", "s16"])
+    }
+
+    func testTheIPhoneLoadsMore() {
+        let posts = (0..<100).map { post($0) }
+        var scroll = ScrollMeter()
+        scroll.see([40, 41], at: at(0))
+        let quick = LinkState(bytesPerSecond: 3_000_000), wants = LoadPlan.ahead(posts, scroll, quick, webp: false, .phone)
+        XCTAssertEqual(names(wants, .aheadSmall), (42...71).map { "p\($0)" })
+        XCTAssertEqual(names(wants, .aheadLarge), (42...49).map { "s\($0)" })
+        XCTAssertTrue(names(wants, .later).contains("p30"))
+        // Two posts a second is reading there, not flying.
+        scroll.see([43], at: at(1))
+        XCTAssertEqual(names(LoadPlan.ahead(posts, scroll, quick, webp: false, .phone), .aheadLarge).count, 8)
+        XCTAssertTrue(LoadPlan.needsMore(80, scroll, quick, .phone))
+        XCTAssertFalse(LoadPlan.needsMore(100, scroll, quick, .phone))
+    }
+
+    func testAWidePreviewIsEnoughOnTheWatchOnly() {
+        var wide = post(1)
+        wide.preview?.width = 455
+        XCTAssertEqual(wide.still(webp: false)?.lastPathComponent, wide.small(webp: false)?.lastPathComponent)
+        XCTAssertEqual(wide.still(webp: false, for: .phone), wide.sample?.address(webp: false))
     }
 
     func testAFlickLoadsNothingLarge() {
