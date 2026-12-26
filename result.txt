@@ -1,0 +1,9 @@
+17:20:04 test testPlaysInTheList testVideo testHomeAndPictures testWall (load 107)
+** TEST BUILD SUCCEEDED **
+build: 58 s, exit 0
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[TawnyPhoneUITests.PhoneTests testHomeAndPictures]' passed (61.206 seconds).
+Test Case '-[TawnyPhoneUITests.PhoneTests testPlaysInTheList]' passed (81.447 seconds).
+Test Case '-[TawnyPhoneUITests.PhoneTests testVideo]' passed (48.357 seconds).
+Test Case '-[TawnyPhoneUITests.PhoneTests testWall]' passed (35.867 seconds).
+test: 257 s, exit 0
