@@ -1,0 +1,8 @@
+17:16:02 test testWall testToTheWatch testControlsVanish (load 66)
+** TEST BUILD SUCCEEDED **
+build: 13 s, exit 0
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[TawnyPhoneUITests.PhoneTests testControlsVanish]' passed (41.465 seconds).
+Test Case '-[TawnyPhoneUITests.PhoneTests testToTheWatch]' passed (75.465 seconds).
+Test Case '-[TawnyPhoneUITests.PhoneTests testWall]' passed (36.119 seconds).
+test: 172 s, exit 0

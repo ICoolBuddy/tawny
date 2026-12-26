@@ -1,0 +1,336 @@
+Command line invocation:
+    /Applications/Xcode_27.2.app/Contents/Developer/usr/bin/xcodebuild test-without-building -collect-test-diagnostics never -test-timeouts-enabled YES -default-test-execution-time-allowance 300 "-only-testing:TawnyPhoneUITests/PhoneTests/testWall" "-only-testing:TawnyPhoneUITests/PhoneTests/testToTheWatch" "-only-testing:TawnyPhoneUITests/PhoneTests/testControlsVanish" -xctestrun /Users/runner/work/tawny/tawny/build/dd/Build/Products/TawnyPhoneUI_iphonesimulator27.2-arm64.xctestrun -destination id=F852F897-E237-4900-A00E-504F5C61EED1 -resultBundlePath build/ui.xcresult -parallel-testing-enabled NO
+
+Writing result bundle at path:
+	/Users/runner/work/tawny/tawny/build/ui.xcresult
+
+2026-12-26 17:16:26.762110+0000 TawnyPhoneUITests-Runner[40023:342831] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-26 17:16:32.511.
+Test Suite 'TawnyPhoneUITests.xctest' started at 2026-12-26 17:16:32.512.
+Test Suite 'PhoneTests' started at 2026-12-26 17:16:32.512.
+Test Case '-[TawnyPhoneUITests.PhoneTests testControlsVanish]' started.
+    t =     0.02s Start Test at 2026-12-26 17:16:32.534
+    t =     0.08s Set Up
+    t =     0.09s Open app.tawny.viewer
+    t =     0.09s     Launch app.tawny.viewer
+2026-12-26 17:16:33.170 xcodebuild[39430:341398] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-26 17:16:33.170 xcodebuild[39430:341398] [MT] IDELaunchParametersSnapshot: no debugger version
+objc[40023]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.TYfW9N/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x104e54310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.TYfW9N/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x104e88398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     2.99s         Setting up automation session
+    t =     9.62s         Wait for app.tawny.viewer to idle
+    t =    12.31s Waiting 15.0s for "card.200" Any to exist
+    t =    13.38s     Checking `Expect predicate `existsNoRetry == 1` for object "card.200" Any`
+    t =    13.39s         Checking existence of `"card.200" Any`
+    t =    16.94s Tap "card.200" Any
+    t =    16.94s     Wait for app.tawny.viewer to idle
+    t =    16.94s     Find the "card.200" Any
+    t =    17.89s     Check for interrupting elements affecting "card.200" Button
+    t =    18.28s     Synthesize event
+    t =    18.61s     Wait for app.tawny.viewer to idle
+    t =    18.71s Waiting 15.0s for "viewer" Any to exist
+    t =    19.78s     Checking `Expect predicate `existsNoRetry == 1` for object "viewer" Any`
+    t =    19.78s         Checking existence of `"viewer" Any`
+    t =    24.84s Checking existence of `"heart.200" Any`
+    t =    24.92s Swipe left Target Application 'app.tawny.viewer'
+    t =    24.92s     Wait for app.tawny.viewer to idle
+    t =    24.93s     Find the Target Application 'app.tawny.viewer'
+    t =    25.03s     Check for interrupting elements affecting "Tawny" Application
+    t =    25.13s     Synthesize event
+    t =    25.58s     Wait for app.tawny.viewer to idle
+<unknown>:0: warning: -[TawnyPhoneUITests.PhoneTests testControlsVanish] : Publishing changes from within view updates is not allowed, this will cause undefined behavior.
+    t =    27.00s Waiting 15.0s for "video.199" Any to exist
+    t =    28.09s     Checking `Expect predicate `existsNoRetry == 1` for object "video.199" Any`
+    t =    28.09s         Checking existence of `"video.199" Any`
+    t =    28.58s Waiting 8.0s for "video.toggle" Any to not exist
+    t =    29.62s     Checking `Expect predicate `existsNoRetry == 0` for object "video.toggle" Any`
+    t =    29.62s         Checking existence of `"video.toggle" Any`
+    t =    32.03s Added attachment named '146 the controls have gone'
+    t =    32.04s Tap "video.199" Any
+    t =    32.04s     Wait for app.tawny.viewer to idle
+    t =    32.08s     Find the "video.199" Any
+    t =    32.55s     Check for interrupting elements affecting "video.199" Other
+    t =    32.72s     Synthesize event
+    t =    33.07s     Wait for app.tawny.viewer to idle
+    t =    33.07s Waiting 5.0s for "video.toggle" Any to exist
+    t =    34.10s     Checking `Expect predicate `existsNoRetry == 1` for object "video.toggle" Any`
+    t =    34.10s         Checking existence of `"video.toggle" Any`
+    t =    34.25s Waiting 8.0s for "video.toggle" Any to not exist
+    t =    35.30s     Checking `Expect predicate `existsNoRetry == 0` for object "video.toggle" Any`
+    t =    35.30s         Checking existence of `"video.toggle" Any`
+    t =    35.43s         Capturing element debug description
+    t =    36.27s     Checking `Expect predicate `existsNoRetry == 0` for object "video.toggle" Any`
+    t =    36.27s         Checking existence of `"video.toggle" Any`
+    t =    36.35s         Capturing element debug description
+    t =    37.30s     Checking `Expect predicate `existsNoRetry == 0` for object "video.toggle" Any`
+    t =    37.30s         Checking existence of `"video.toggle" Any`
+    t =    38.60s Swipe right Target Application 'app.tawny.viewer'
+    t =    38.60s     Wait for app.tawny.viewer to idle
+    t =    38.61s     Find the Target Application 'app.tawny.viewer'
+    t =    38.73s     Check for interrupting elements affecting "Tawny" Application
+    t =    38.83s     Synthesize event
+    t =    39.26s     Wait for app.tawny.viewer to idle
+    t =    39.27s Waiting 5.0s for "heart.200" Any to exist
+    t =    40.31s     Checking `Expect predicate `existsNoRetry == 1` for object "heart.200" Any`
+    t =    40.31s         Checking existence of `"heart.200" Any`
+    t =    41.17s Tear Down
+Test Case '-[TawnyPhoneUITests.PhoneTests testControlsVanish]' passed (41.465 seconds).
+Test Case '-[TawnyPhoneUITests.PhoneTests testToTheWatch]' started.
+    t =     0.00s Start Test at 2026-12-26 17:17:14.001
+    t =     0.06s Set Up
+    t =     0.06s Open app.tawny.viewer
+    t =     0.06s     Launch app.tawny.viewer
+    t =     0.06s         Terminate app.tawny.viewer:40318
+2026-12-26 17:17:15.189 xcodebuild[39430:341398] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-26 17:17:15.189 xcodebuild[39430:341398] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     1.67s         Setting up automation session
+    t =     7.87s         Wait for app.tawny.viewer to idle
+    t =    10.94s Waiting 15.0s for "card.200" Any to exist
+    t =    12.00s     Checking `Expect predicate `existsNoRetry == 1` for object "card.200" Any`
+    t =    12.00s         Checking existence of `"card.200" Any`
+    t =    13.29s Checking existence of `"save.200" Any`
+    t =    14.08s Find the "save.200" Any
+    t =    14.58s Checking existence of `"save.200" Any`
+    t =    15.04s Find the "save.200" Any
+    t =    15.66s Checking existence of `"save.200" Any`
+    t =    17.78s Find the "save.200" Any
+    t =    19.36s Checking existence of `"save.200" Any`
+    t =    19.92s Find the "save.200" Any
+    t =    20.45s Checking existence of `"save.200" Any`
+    t =    20.87s Find the "save.200" Any
+    t =    21.39s Checking existence of `"save.200" Any`
+    t =    21.82s Find the "save.200" Any
+    t =    22.30s Checking existence of `"save.200" Any`
+    t =    22.74s Find the "save.200" Any
+    t =    23.07s Checking existence of `"save.200" Any`
+    t =    23.34s Find the "save.200" Any
+    t =    23.66s Checking existence of `"save.200" Any`
+    t =    24.05s Find the "save.200" Any
+    t =    24.42s Checking existence of `"save.200" Any`
+    t =    24.80s Find the "save.200" Any
+    t =    25.12s Find the "save.200" Any
+    t =    25.47s Tap "save.200" Any
+    t =    25.47s     Wait for app.tawny.viewer to idle
+    t =    25.47s     Find the "save.200" Any
+    t =    25.80s     Check for interrupting elements affecting "save.200" Button
+    t =    25.98s     Synthesize event
+    t =    26.30s     Wait for app.tawny.viewer to idle
+    t =    26.31s Waiting 15.0s for "card.200" Any to exist
+    t =    27.36s     Checking `Expect predicate `existsNoRetry == 1` for object "card.200" Any`
+    t =    27.36s         Checking existence of `"card.200" Any`
+    t =    27.78s Checking existence of `"save.198" Any`
+    t =    28.08s Find the "save.198" Any
+    t =    28.64s Swipe up Target Application 'app.tawny.viewer'
+    t =    28.64s     Wait for app.tawny.viewer to idle
+    t =    28.65s     Find the Target Application 'app.tawny.viewer'
+    t =    28.70s     Check for interrupting elements affecting "Tawny" Application
+    t =    28.77s     Synthesize event
+    t =    29.28s     Wait for app.tawny.viewer to idle
+    t =    31.26s Checking existence of `"save.198" Any`
+    t =    31.59s Find the "save.198" Any
+    t =    31.97s Swipe up Target Application 'app.tawny.viewer'
+    t =    31.97s     Wait for app.tawny.viewer to idle
+    t =    31.98s     Find the Target Application 'app.tawny.viewer'
+    t =    32.04s     Check for interrupting elements affecting "Tawny" Application
+    t =    32.14s     Synthesize event
+    t =    32.67s     Wait for app.tawny.viewer to idle
+    t =    34.72s Checking existence of `"save.198" Any`
+    t =    35.05s Find the "save.198" Any
+    t =    35.35s Checking existence of `"save.198" Any`
+    t =    35.65s Find the "save.198" Any
+    t =    36.00s Checking existence of `"save.198" Any`
+    t =    36.30s Find the "save.198" Any
+    t =    36.61s Checking existence of `"save.198" Any`
+    t =    36.91s Find the "save.198" Any
+    t =    37.22s Checking existence of `"save.198" Any`
+    t =    37.52s Find the "save.198" Any
+    t =    38.11s Checking existence of `"save.198" Any`
+    t =    38.39s Find the "save.198" Any
+    t =    38.69s Checking existence of `"save.198" Any`
+    t =    38.98s Find the "save.198" Any
+    t =    39.30s Checking existence of `"save.198" Any`
+    t =    39.60s Find the "save.198" Any
+    t =    39.93s Find the "save.198" Any
+    t =    40.29s Tap "save.198" Any
+    t =    40.29s     Wait for app.tawny.viewer to idle
+    t =    40.30s     Find the "save.198" Any
+    t =    40.65s     Check for interrupting elements affecting "save.198" Button
+    t =    40.83s     Synthesize event
+    t =    41.14s     Wait for app.tawny.viewer to idle
+    t =    41.15s Checking existence of `"Library" Button`
+    t =    41.23s Find the "Library" Button
+    t =    41.38s Checking existence of `"square.stack.fill" Button`
+    t =    41.42s Find the "square.stack.fill" Button
+    t =    41.52s Checking existence of `"square.stack.fill" Button`
+    t =    41.57s Find the "square.stack.fill" Button
+    t =    41.67s Checking existence of `"square.stack.fill" Button`
+    t =    41.72s Find the "square.stack.fill" Button
+    t =    41.81s Tap "square.stack.fill" Button
+    t =    41.81s     Wait for app.tawny.viewer to idle
+    t =    41.82s     Find the "square.stack.fill" Button
+    t =    41.86s     Check for interrupting elements affecting "square.stack.fill" Button
+    t =    41.94s     Synthesize event
+    t =    42.29s     Wait for app.tawny.viewer to idle
+    t =    44.92s Waiting 15.0s for "saved.198" Any to exist
+    t =    45.95s     Checking `Expect predicate `existsNoRetry == 1` for object "saved.198" Any`
+    t =    45.95s         Checking existence of `"saved.198" Any`
+    t =    46.45s Tap "library.choose" Any
+    t =    46.45s     Wait for app.tawny.viewer to idle
+    t =    46.47s     Find the "library.choose" Any
+    t =    46.65s     Check for interrupting elements affecting "library.choose" Button
+    t =    46.79s     Synthesize event
+    t =    47.12s     Wait for app.tawny.viewer to idle
+    t =    47.89s Waiting 15.0s for "library.toWatch" Any to exist
+    t =    48.93s     Checking `Expect predicate `existsNoRetry == 1` for object "library.toWatch" Any`
+    t =    48.93s         Checking existence of `"library.toWatch" Any`
+    t =    49.18s Tap "saved.200" Any
+    t =    49.18s     Wait for app.tawny.viewer to idle
+    t =    49.19s     Find the "saved.200" Any
+    t =    49.67s     Check for interrupting elements affecting "saved.200" Button
+    t =    49.86s     Synthesize event
+    t =    50.18s     Wait for app.tawny.viewer to idle
+    t =    51.20s Tap "library.toWatch" Any
+    t =    51.20s     Wait for app.tawny.viewer to idle
+    t =    51.21s     Find the "library.toWatch" Any
+    t =    51.44s     Check for interrupting elements affecting "library.toWatch" Button
+    t =    51.57s     Synthesize event
+    t =    51.88s     Wait for app.tawny.viewer to idle
+    t =    51.92s Waiting 15.0s for "library.watch" Any to exist
+    t =    52.95s     Checking `Expect predicate `existsNoRetry == 1` for object "library.watch" Any`
+    t =    52.95s         Checking existence of `"library.watch" Any`
+    t =    55.46s Added attachment named '191 the library and the Watch'
+    t =    55.46s Tap "library.watch" Any
+    t =    55.46s     Wait for app.tawny.viewer to idle
+    t =    55.46s     Find the "library.watch" Any
+    t =    55.76s     Check for interrupting elements affecting "library.watch" Button
+    t =    55.89s     Synthesize event
+    t =    56.20s     Wait for app.tawny.viewer to idle
+    t =    56.78s Waiting 15.0s for "sent.200" Any to exist
+    t =    57.83s     Checking `Expect predicate `existsNoRetry == 1` for object "sent.200" Any`
+    t =    57.83s         Checking existence of `"sent.200" Any`
+    t =    58.06s Checking existence of `"sent.198" Any`
+    t =    58.52s Tap "watch.sendAll" Any
+    t =    58.52s     Wait for app.tawny.viewer to idle
+    t =    58.52s     Find the "watch.sendAll" Any
+    t =    58.87s     Check for interrupting elements affecting "watch.sendAll" Button
+    t =    59.00s     Synthesize event
+    t =    59.35s     Wait for app.tawny.viewer to idle
+    t =    60.45s Waiting 5.0s for "Send" Button to exist
+    t =    61.50s     Checking `Expect predicate `existsNoRetry == 1` for object "Send" Button`
+    t =    61.50s         Checking existence of `"Send" Button`
+    t =    61.73s Tap "Send" Button
+    t =    61.73s     Wait for app.tawny.viewer to idle
+    t =    61.73s     Find the "Send" Button
+    t =    61.94s     Check for interrupting elements affecting "Send" Button
+    t =    62.00s     Synthesize event
+    t =    62.30s     Wait for app.tawny.viewer to idle
+    t =    62.73s Waiting 15.0s for "sent.198" Any to exist
+    t =    63.75s     Checking `Expect predicate `existsNoRetry == 1` for object "sent.198" Any`
+    t =    63.75s         Checking existence of `"sent.198" Any`
+    t =    66.19s Added attachment named '192 on their way'
+    t =    66.19s Find the "sent.198" Any
+    t =    67.46s Find the "sent.198" Any
+    t =    68.69s Find the "sent.198" Any
+    t =    68.92s Find the "sent.198" Any
+    t =    69.21s Find the "sent.198" Any
+    t =    69.51s Find the "sent.198" Any
+    t =    69.77s Find the "sent.198" Any
+    t =    70.02s Find the "sent.198" Any
+    t =    70.27s Find the "sent.198" Any
+    t =    70.55s Find the "sent.198" Any
+    t =    70.80s Find the "sent.198" Any
+    t =    71.05s Find the "sent.198" Any
+    t =    71.28s Find the "sent.198" Any
+    t =    71.71s Added attachment named '193 on the Watch'
+    t =    71.71s Tap "sent.remove.200" Any
+    t =    71.71s     Wait for app.tawny.viewer to idle
+    t =    71.72s     Find the "sent.remove.200" Any
+    t =    71.98s     Check for interrupting elements affecting "sent.remove.200" Button
+    t =    72.12s     Synthesize event
+    t =    72.44s     Wait for app.tawny.viewer to idle
+    t =    72.44s Waiting 8.0s for "sent.200" Any to not exist
+    t =    73.48s     Checking `Expect predicate `existsNoRetry == 0` for object "sent.200" Any`
+    t =    73.48s         Checking existence of `"sent.200" Any`
+    t =    73.79s Waiting 15.0s for "sent.198" Any to exist
+    t =    74.83s     Checking `Expect predicate `existsNoRetry == 1` for object "sent.198" Any`
+    t =    74.83s         Checking existence of `"sent.198" Any`
+    t =    75.09s Tear Down
+Test Case '-[TawnyPhoneUITests.PhoneTests testToTheWatch]' passed (75.465 seconds).
+Test Case '-[TawnyPhoneUITests.PhoneTests testWall]' started.
+    t =     0.00s Start Test at 2026-12-26 17:18:29.467
+    t =     0.04s Set Up
+    t =     0.05s Open app.tawny.viewer
+    t =     0.05s     Launch app.tawny.viewer
+    t =     0.05s         Terminate app.tawny.viewer:41809
+2026-12-26 17:18:30.617 xcodebuild[39430:341398] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2026-12-26 17:18:30.618 xcodebuild[39430:341398] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     1.65s         Setting up automation session
+    t =     7.15s         Wait for app.tawny.viewer to idle
+    t =    10.37s Waiting 15.0s for "card.200" Any to exist
+    t =    11.41s     Checking `Expect predicate `existsNoRetry == 1` for object "card.200" Any`
+    t =    11.42s         Checking existence of `"card.200" Any`
+    t =    16.02s Tap "more" Any
+    t =    16.02s     Wait for app.tawny.viewer to idle
+    t =    16.02s     Find the "more" Any
+    t =    16.50s     Check for interrupting elements affecting "more" Button
+    t =    16.91s     Synthesize event
+    t =    17.23s     Wait for app.tawny.viewer to idle
+    t =    18.42s Waiting 5.0s for "Wall" Button to exist
+    t =    19.49s     Checking `Expect predicate `existsNoRetry == 1` for object "Wall" Button`
+    t =    19.49s         Checking existence of `"Wall" Button`
+    t =    19.74s Tap "Wall" Button
+    t =    19.74s     Wait for app.tawny.viewer to idle
+    t =    19.74s     Find the "Wall" Button
+    t =    19.94s     Check for interrupting elements affecting "Wall" Button
+    t =    20.10s     Synthesize event
+    t =    20.44s     Wait for app.tawny.viewer to idle
+    t =    22.06s Waiting 15.0s for "tile.200" Any to exist
+    t =    23.11s     Checking `Expect predicate `existsNoRetry == 1` for object "tile.200" Any`
+    t =    23.11s         Checking existence of `"tile.200" Any`
+    t =    25.53s Added attachment named '181 the wall'
+    t =    25.54s Tap "tile.200" Any
+    t =    25.54s     Wait for app.tawny.viewer to idle
+    t =    25.54s     Find the "tile.200" Any
+    t =    25.79s     Check for interrupting elements affecting "tile.200" Button
+    t =    25.90s     Synthesize event
+    t =    26.22s     Wait for app.tawny.viewer to idle
+    t =    27.13s Waiting 15.0s for "viewer" Any to exist
+    t =    28.18s     Checking `Expect predicate `existsNoRetry == 1` for object "viewer" Any`
+    t =    28.18s         Checking existence of `"viewer" Any`
+    t =    28.23s Tap "viewer.close" Any
+    t =    28.23s     Wait for app.tawny.viewer to idle
+    t =    28.24s     Find the "viewer.close" Any
+    t =    28.28s     Check for interrupting elements affecting "viewer.close" Button
+    t =    28.36s     Synthesize event
+    t =    28.67s     Wait for app.tawny.viewer to idle
+    t =    29.41s Waiting 8.0s for "viewer" Any to not exist
+    t =    30.43s     Checking `Expect predicate `existsNoRetry == 0` for object "viewer" Any`
+    t =    30.43s         Checking existence of `"viewer" Any`
+    t =    31.29s Pinch with scale 2, velocity 2 in Target Application 'app.tawny.viewer'
+    t =    31.29s     Wait for app.tawny.viewer to idle
+    t =    31.30s     Find the Target Application 'app.tawny.viewer'
+    t =    31.39s     Check for interrupting elements affecting "Tawny" Application
+    t =    31.46s     Synthesize event
+    t =    31.47s         Pinching with rect {{50, 50}, {302, 774}}
+    t =    32.83s     Wait for app.tawny.viewer to idle
+    t =    33.75s Waiting 15.0s for "card.200" Any to exist
+    t =    34.78s     Checking `Expect predicate `existsNoRetry == 1` for object "card.200" Any`
+    t =    34.78s         Checking existence of `"card.200" Any`
+    t =    35.81s Tear Down
+Test Case '-[TawnyPhoneUITests.PhoneTests testWall]' passed (36.119 seconds).
+Test Suite 'PhoneTests' passed at 2026-12-26 17:19:05.586.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 153.049 (153.074) seconds
+Test Suite 'TawnyPhoneUITests.xctest' passed at 2026-12-26 17:19:05.587.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 153.049 (153.075) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 17:19:05.588.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 153.049 (153.076) seconds
+2026-12-26 17:19:06.776 xcodebuild[39430:341398] [MT] IDETestOperationsObserverDebug: 163.200 elapsed -- Testing started completed.
+2026-12-26 17:19:06.776 xcodebuild[39430:341398] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-26 17:19:06.776 xcodebuild[39430:341398] [MT] IDETestOperationsObserverDebug: 163.200 sec, +163.200 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/tawny/tawny/build/ui.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
