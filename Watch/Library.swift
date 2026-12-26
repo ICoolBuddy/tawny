@@ -192,7 +192,9 @@ final class Library: ObservableObject {
     /// Loads what is still missing. Called whenever the app comes to the front, too.
     func goOn() {
         if !mayWrite { read() }
-        guard worker == nil, shelf.pending != nil else { return }
+        guard shelf.pending != nil else { return }
+        order()
+        guard worker == nil else { return }
         worker = Task {
             await work()
             worker = nil
@@ -202,9 +204,8 @@ final class Library: ObservableObject {
     private func update(_ id: Int, _ work: (inout Entry) -> Void) { change { $0.change(id, work) } }
 
     /// The next file of a post: its name while loading, where it is, and how large the site says it is.
-    private static func source(of entry: Entry) -> (name: String, url: URL, size: Int64)? {
-        let post = entry.post
-        if entry.stage == .sound { return post.original.url.map { ("\(post.id)-original.\(post.ext)", $0, Int64(post.size)) } }
+    private static func source(of post: Post, _ stage: Entry.Stage) -> (name: String, url: URL, size: Int64)? {
+        if stage == .sound { return post.original.url.map { ("\(post.id)-original.\(post.ext)", $0, Int64(post.size)) } }
         if post.kind == .video {
             guard let best = post.mp4s.first(where: { $0.url != nil }), let url = best.url else { return nil }
             return ("\(post.id)-site.mp4", url, Int64(best.size))
@@ -218,13 +219,14 @@ final class Library: ObservableObject {
         while let entry = shelf.pending {
             busy = entry.id
             do {
-                guard let source = Self.source(of: entry) else { throw Trouble.gone }
+                guard let source = Self.source(of: entry.post, entry.stage) else { throw Trouble.gone }
                 let part = try await fetch(source.name, source.url, source.size, for: entry.id)
                 // Removed meanwhile.
                 guard shelf.items[entry.id] != nil else { busy = nil; sweep(); continue }
                 if entry.stage == .media { try await keep(part, source.name, entry.post) } else { await improve(part, entry) }
                 broken = 0
                 isWaitingForNetwork = false
+                order()
             } catch Trouble.gone {
                 update(entry.id) { if $0.stage == .sound { $0.stage = .done } else { $0.problem = "Not on the site any more" } }
             } catch Trouble.full {
@@ -310,7 +312,7 @@ final class Library: ObservableObject {
 
     nonisolated private static func size(_ url: URL) -> Int64 { ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value ?? 0 }
 
-    /// 2 MB after the other into a file that survives a broken connection, a suspended app and a restart. With the wrist down the system loads pieces (`Courier`), which are put in here.
+    /// 2 MB after the other into a file that survives a broken connection, a suspended app and a restart. The system loads pieces at the same time, also with the wrist down (`Courier`); they are put in here.
     private func fetch(_ name: String, _ url: URL, _ expected: Int64, for id: Int) async throws -> URL {
         let part = Courier.folder.appending(path: "part-\(name)")
         // Looked at before: it is here already.
@@ -385,13 +387,26 @@ final class Library: ObservableObject {
         while let data = try from.read(upToCount: 1_048_576), !data.isEmpty { try append(data, to: file) }
     }
 
-    /// The app is about to be suspended: the system may load the rest.
-    func handOver() {
-        // After a while the app is opened again; hundreds of tasks at once help nobody.
-        Courier.shared.handOver(shelf.waiting.prefix(20).compactMap { entry in
-            guard let source = Self.source(of: entry), !source.url.isFileURL, source.size > 0 else { return nil }
-            return Courier.Job(file: source.name, url: source.url, done: Self.size(Courier.folder.appending(path: "part-\(source.name)")), total: source.size)
-        })
+    /// Lets the system load what is missing. As soon as something is saved, not only when the app is left: then it would have to wait for a convenient moment (see `Courier.order`).
+    func order() {
+        #if DEBUG
+        if Demo.isOn { return }
+        #endif
+        var room = Self.free - 300_000_000, jobs: [Courier.Job] = []
+        // Hundreds of tasks at once help nobody; the next ones follow with every finished file.
+        for entry in shelf.waiting.prefix(20) {
+            var stages = [entry.stage]
+            // The file with the better sound comes after the video, perhaps when nobody looks any more.
+            if entry.stage == .media, entry.post.needsOriginal(forSound: Prefs.isOn(Prefs.originalSound)) { stages.append(.sound) }
+            for stage in stages {
+                guard let source = Self.source(of: entry.post, stage), !source.url.isFileURL, source.size > 0, Store.shared.find(source.url) == nil else { continue }
+                let done = Self.size(Courier.folder.appending(path: "part-\(source.name)"))
+                room -= (source.size - done) * 2
+                guard room > 0 else { return Courier.shared.order(jobs) }
+                if done < source.size { jobs.append(Courier.Job(file: source.name, url: source.url, done: done, total: source.size)) }
+            }
+        }
+        Courier.shared.order(jobs)
     }
 
     /// Woken by the system because pieces arrived.
